@@ -22,9 +22,12 @@ export interface BlogPost extends BlogPostSummary {
 }
 
 /**
- * Blog reads are cached for 10 minutes, so a newly published or scheduled
- * post shows up on the site within that time.
+ * The blog index and homepage list are cached for 1 minute so a newly
+ * published post appears almost at once. A 10-minute cache kept serving the
+ * pre-publish empty list well past its expiry. Single articles and the feed
+ * (sitemap, RSS, llms.txt) change less often and keep 10 minutes.
  */
+const LIST_TTL = 60;
 const BLOG_TTL = 600;
 
 const EMPTY: Paginated<BlogPostSummary> = {
@@ -44,7 +47,7 @@ export function getBlogPosts(
   if (options.limit) query.set("limit", String(options.limit));
   const qs = query.toString();
 
-  return tryGet(`/blog/posts${qs ? `?${qs}` : ""}`, EMPTY, { revalidate: BLOG_TTL });
+  return tryGet(`/blog/posts${qs ? `?${qs}` : ""}`, EMPTY, { revalidate: LIST_TTL });
 }
 
 export function getBlogPost(slug: string): Promise<BlogPost | null> {

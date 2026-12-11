@@ -30,7 +30,7 @@
 
   --color-ink: #171717;
   --color-ink-muted: #666666;
-  --color-ink-subtle: #8a8a8a;
+  --color-ink-subtle: #6b6b6b; /* 4.5:1+ on white, muted and sunken surfaces (WCAG AA) */
   --color-ink-inverse: #ffffff;
 
   --color-line: #e7e1df;
