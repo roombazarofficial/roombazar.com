@@ -27,7 +27,16 @@ import {
   USERS_REPOSITORY,
   type UsersRepository,
 } from "src/persistence/ports/users.repository";
+import {
+  CONVERSATIONS_REPOSITORY,
+  type ConversationsRepository,
+} from "src/persistence/ports/conversations.repository";
 import type { User } from "src/domain/user.entity";
+
+/*
+  The response serializer strips any field called `body`, so review text is
+  returned as `publicBody`, which it passes through renamed to `body`.
+*/
 
 const ratingSchema = z.number().int().min(1).max(5);
 
@@ -69,7 +78,26 @@ export class ReviewsController {
     @Inject(REVIEWS_REPOSITORY) private readonly reviews: ReviewsRepository,
     @Inject(LISTINGS_REPOSITORY) private readonly listings: ListingsRepository,
     @Inject(USERS_REPOSITORY) private readonly users: UsersRepository,
+    @Inject(CONVERSATIONS_REPOSITORY)
+    private readonly conversations: ConversationsRepository,
   ) {}
+
+  /**
+   * Only people who actually contacted the owner about this listing can
+   * review it. That keeps reviews genuine, which is also what Google requires
+   * before it will show star ratings for a page.
+   */
+  private async reviewBlocker(listingId: string, user: User): Promise<string | null> {
+    const listing = await this.listings.findById(listingId);
+    if (!listing) return "Listing not found";
+    if (listing.ownerId === user.id) return "You can't review your own listing";
+
+    const conversation = await this.conversations.findByListingAndSeeker(listingId, user.id);
+    if (!conversation) {
+      return "Chat with the owner about this place before leaving a review.";
+    }
+    return null;
+  }
 
   @Public()
   @Get("listings/:listingId/reviews")
@@ -95,7 +123,7 @@ export class ReviewsController {
         valueForMoney: r.valueForMoney,
         accuracy: r.accuracy,
         hostBehavior: r.hostBehavior,
-        body: r.body,
+        publicBody: r.body,
         photos: r.photos,
         createdAt: r.createdAt,
         author: author
@@ -123,7 +151,7 @@ export class ReviewsController {
         listingSlug: listing?.slug ?? null,
         listingTitle: listing?.title ?? "A property you reviewed",
         overallRating: r.overallRating,
-        body: r.body,
+        publicBody: r.body,
         createdAt: r.createdAt,
       };
     });
@@ -136,7 +164,21 @@ export class ReviewsController {
     @CurrentUserOptional() user: User | null,
   ) {
     if (!user) return null;
-    return this.reviews.findByUserAndListing(user.id, listingId);
+    const review = await this.reviews.findByUserAndListing(user.id, listingId);
+    if (!review) return null;
+    const { body, ...rest } = review;
+    return { ...rest, publicBody: body };
+  }
+
+  @Public()
+  @Get("listings/:listingId/reviews/eligibility")
+  async eligibility(
+    @Param("listingId") listingId: string,
+    @CurrentUserOptional() user: User | null,
+  ) {
+    if (!user) return { canReview: false, reason: "signin" };
+    const blocker = await this.reviewBlocker(listingId, user);
+    return { canReview: blocker === null, reason: blocker };
   }
 
   @ThrottleReview()
@@ -150,11 +192,15 @@ export class ReviewsController {
     const listing = await this.listings.findById(listingId);
     if (!listing) throw new NotFoundException("Listing not found");
 
-    if (listing.ownerId === user.id) {
-      throw new BadRequestException("You can't review your own listing");
-    }
+    const blocker = await this.reviewBlocker(listingId, user);
+    if (blocker) throw new BadRequestException(blocker);
 
-    return this.reviews.upsert({ listingId, userId: user.id, ...dto });
+    const { body, ...saved } = await this.reviews.upsert({
+      listingId,
+      userId: user.id,
+      ...dto,
+    });
+    return { ...saved, publicBody: body };
   }
 
   @Public()

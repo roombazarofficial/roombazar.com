@@ -8,6 +8,9 @@ import { getConversations } from "@/lib/api/conversations";
 import { fetchMyReviews } from "@/lib/api/reviews";
 import { routes } from "@/lib/constants/routes";
 import { relativeTime } from "@/lib/format/dates";
+import { getCurrentUser } from "@/lib/api/users";
+import { profileCompletion } from "@/lib/verification";
+import { ProfileCompletion } from "@/components/dashboard/profilecompletion";
 
 const inquiryStatusLabel = {
   sent: "Sent",
@@ -22,11 +25,13 @@ const inquiryStatusTone = {
 } as const;
 
 export default async function Page() {
-  const [listings, conversations, myReviews] = await Promise.all([
+  const [listings, conversations, myReviews, user] = await Promise.all([
     getMyListings(),
     getConversations(),
     fetchMyReviews(),
+    getCurrentUser(),
   ]);
+  const completion = profileCompletion(user);
 
   // Conversations where the current user is the seeker — inquiryStatus is
   // only populated on that side, so this filters to "things I asked about".
@@ -73,6 +78,8 @@ export default async function Page() {
           Host a room
         </Link>
       </header>
+
+      <ProfileCompletion {...completion} showLink />
 
       {(unread > 0 || expiring.length > 0) && (
         <section className="space-y-3">

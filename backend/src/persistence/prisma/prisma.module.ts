@@ -9,6 +9,7 @@ import { AUTH_REPOSITORY } from "src/persistence/ports/auth.repository";
 import { NOTIFICATIONS_REPOSITORY } from "src/persistence/ports/notifications.repository";
 import { LISTING_DRAFT_REPOSITORY } from "src/persistence/ports/listingdraft.repository";
 import { REVIEWS_REPOSITORY } from "src/persistence/ports/reviews.repository";
+import { SUPPORT_REPOSITORY } from "src/persistence/ports/support.repository";
 import { PrismaService } from "./prisma.service";
 import { PrismaListingDraftRepository } from "./listingdraft.prisma";
 import { PrismaListingsRepository } from "./listings.prisma";
@@ -20,6 +21,7 @@ import { PrismaSavedRepository } from "./saved.prisma";
 import { PrismaAuthRepository } from "./auth.prisma";
 import { PrismaNotificationsRepository } from "./notifications.prisma";
 import { PrismaReviewsRepository } from "./reviews.prisma";
+import { PrismaSupportRepository } from "./support.prisma";
 
 @Global()
 @Module({
@@ -41,6 +43,7 @@ import { PrismaReviewsRepository } from "./reviews.prisma";
       useClass: PrismaListingDraftRepository,
     },
     { provide: REVIEWS_REPOSITORY, useClass: PrismaReviewsRepository },
+    { provide: SUPPORT_REPOSITORY, useClass: PrismaSupportRepository },
   ],
   exports: [
     PrismaService,
@@ -54,6 +57,7 @@ import { PrismaReviewsRepository } from "./reviews.prisma";
     NOTIFICATIONS_REPOSITORY,
     LISTING_DRAFT_REPOSITORY,
     REVIEWS_REPOSITORY,
+    SUPPORT_REPOSITORY,
   ],
 })
 export class PrismaPersistenceModule {}

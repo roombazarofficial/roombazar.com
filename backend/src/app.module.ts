@@ -24,6 +24,8 @@ import { VerificationModule } from "./modules/verification/verification.module";
 import { UploadsModule } from "./modules/uploads/uploads.module";
 import { SuperAdminModule } from "./modules/superadmin/superadmin.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
+import { AdminAlertsModule } from "./modules/adminalerts/adminalerts.module";
+import { SupportModule } from "./modules/support/support.module";
 import { ReviewsModule } from "./modules/reviews/reviews.module";
 
 @Module({
@@ -50,6 +52,8 @@ import { ReviewsModule } from "./modules/reviews/reviews.module";
     UploadsModule,
     SuperAdminModule,
     NotificationsModule,
+    AdminAlertsModule,
+    SupportModule,
     ReviewsModule,
   ],
   providers: [

@@ -3,6 +3,13 @@ import { siteUrl } from "@/lib/seo/site";
 import { getSitemapEntries, type SitemapEntry } from "@/lib/api/listings";
 
 /**
+ * Last real edit to the static content pages (/about, /help, /terms, ...).
+ * Bump this when their copy changes. Using "now" made every fetch claim the
+ * pages had changed, which teaches Google to ignore our lastmod values.
+ */
+const CONTENT_PAGES_UPDATED = new Date("2026-09-10T00:00:00Z");
+
+/**
  * The sitemap is built entirely from real, active listings. City and locality
  * URLs are derived from those listings, so a location page only appears once it
  * has genuine inventory behind it — never as a thin, empty page.
@@ -23,19 +30,6 @@ import { getSitemapEntries, type SitemapEntry } from "@/lib/api/listings";
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
-
-  const staticRoutes: MetadataRoute.Sitemap = [
-    { url: `${siteUrl}/`, changeFrequency: "daily", priority: 1.0, lastModified: now },
-    { url: `${siteUrl}/rooms`, changeFrequency: "daily", priority: 0.9, lastModified: now },
-    { url: `${siteUrl}/about`, changeFrequency: "monthly", priority: 0.6, lastModified: now },
-    { url: `${siteUrl}/safety`, changeFrequency: "monthly", priority: 0.6, lastModified: now },
-    { url: `${siteUrl}/help`, changeFrequency: "monthly", priority: 0.5, lastModified: now },
-    { url: `${siteUrl}/contact`, changeFrequency: "yearly", priority: 0.3, lastModified: now },
-    { url: `${siteUrl}/terms`, changeFrequency: "yearly", priority: 0.2, lastModified: now },
-    { url: `${siteUrl}/privacy`, changeFrequency: "yearly", priority: 0.2, lastModified: now },
-  ];
-
   let entries: SitemapEntry[];
   try {
     entries = await getSitemapEntries();
@@ -89,6 +83,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.75,
     }),
   );
+
+  // `/` and `/rooms` list the latest rooms, so they change when a listing does.
+  const newestListing = new Date(
+    Math.max(CONTENT_PAGES_UPDATED.getTime(), ...cityLastMod.values()),
+  );
+
+  const staticRoutes: MetadataRoute.Sitemap = [
+    { url: `${siteUrl}/`, changeFrequency: "daily", priority: 1.0, lastModified: newestListing },
+    { url: `${siteUrl}/rooms`, changeFrequency: "daily", priority: 0.9, lastModified: newestListing },
+    { url: `${siteUrl}/about`, changeFrequency: "monthly", priority: 0.6, lastModified: CONTENT_PAGES_UPDATED },
+    { url: `${siteUrl}/safety`, changeFrequency: "monthly", priority: 0.6, lastModified: CONTENT_PAGES_UPDATED },
+    { url: `${siteUrl}/help`, changeFrequency: "monthly", priority: 0.5, lastModified: CONTENT_PAGES_UPDATED },
+    { url: `${siteUrl}/contact`, changeFrequency: "yearly", priority: 0.3, lastModified: CONTENT_PAGES_UPDATED },
+    { url: `${siteUrl}/terms`, changeFrequency: "yearly", priority: 0.2, lastModified: CONTENT_PAGES_UPDATED },
+    { url: `${siteUrl}/privacy`, changeFrequency: "yearly", priority: 0.2, lastModified: CONTENT_PAGES_UPDATED },
+  ];
 
   return [...staticRoutes, ...cityRoutes, ...localityRoutes, ...listingRoutes];
 }

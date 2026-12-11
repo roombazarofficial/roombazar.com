@@ -16,6 +16,7 @@ import { SuperAdminOnly } from "src/common/decorators/superadmin.decorator";
 import { CurrentUser } from "src/common/decorators/currentuser.decorator";
 import { ZodValidationPipe } from "src/common/pipes/zodvalidation.pipe";
 import { NotFound, ValidationFailed } from "src/common/errors/domain.errors";
+import { AdminAlertsService } from "src/modules/adminalerts/adminalerts.service";
 import {
   USERS_REPOSITORY,
   type UsersRepository,
@@ -28,6 +29,15 @@ import {
   REPORTS_REPOSITORY,
   type ReportsRepository,
 } from "src/persistence/ports/reports.repository";
+import {
+  CONVERSATIONS_REPOSITORY,
+  type ConversationsRepository,
+} from "src/persistence/ports/conversations.repository";
+import {
+  REVIEWS_REPOSITORY,
+  type ReviewsRepository,
+} from "src/persistence/ports/reviews.repository";
+import { SupportService } from "src/modules/support/support.service";
 import { policyFor } from "src/common/trustlevels";
 import type { User } from "src/domain/user.entity";
 
@@ -70,6 +80,11 @@ export class AdminUsersController {
     @Inject(USERS_REPOSITORY) private readonly users: UsersRepository,
     @Inject(LISTINGS_REPOSITORY) private readonly listings: ListingsRepository,
     @Inject(REPORTS_REPOSITORY) private readonly reports: ReportsRepository,
+    private readonly alerts: AdminAlertsService,
+    @Inject(CONVERSATIONS_REPOSITORY)
+    private readonly conversations: ConversationsRepository,
+    @Inject(REVIEWS_REPOSITORY) private readonly reviews: ReviewsRepository,
+    private readonly support: SupportService,
   ) {}
 
   @Get()
@@ -105,6 +120,131 @@ export class AdminUsersController {
       limits: policyFor(user.trustLevel),
       listingCounts: countBy(listings, (l) => l.status),
       reportCount,
+    };
+  }
+
+  /**
+   * Everything a user has done on the site: their listings, who they chatted
+   * with about what, the reviews they wrote, and their support tickets.
+   */
+  @Get(":id/activity")
+  async activity(@Param("id") id: string) {
+    const user = await this.users.findById(id);
+    if (!user) throw new NotFound("User");
+
+    const [listings, conversations, reviews, tickets] = await Promise.all([
+      this.listings.findByOwner(id),
+      this.conversations.findForUser(id),
+      this.reviews.listByUser(id),
+      this.support.listInvolvingUser(id),
+    ]);
+
+    const otherIds = conversations.map((c) =>
+      c.seekerId === id ? c.listerId : c.seekerId,
+    );
+    const listingIds = [
+      ...new Set([
+        ...conversations.map((c) => c.listingId),
+        ...reviews.map((r) => r.listingId),
+      ]),
+    ];
+    const [people, linked, messageLists] = await Promise.all([
+      this.users.findManyByIds(otherIds),
+      Promise.all(listingIds.map((lid) => this.listings.findById(lid))),
+      Promise.all(conversations.map((c) => this.conversations.listMessages(c.id))),
+    ]);
+    const listingById = new Map(
+      linked.filter((l) => l !== null).map((l) => [l.id, l]),
+    );
+
+    return {
+      listings: listings
+        .filter((l) => !l.deletedAt)
+        .map((l) => ({
+          id: l.id,
+          slug: l.slug,
+          title: l.title,
+          status: l.status,
+          rentPaise: l.rentPaise,
+          createdAt: l.createdAt,
+        })),
+      conversations: conversations.map((c, index) => {
+        const otherId = otherIds[index] ?? "";
+        const other = people.get(otherId);
+        const listing = listingById.get(c.listingId);
+        const messages = messageLists[index] ?? [];
+        const last = messages[messages.length - 1];
+        return {
+          id: c.id,
+          role: c.seekerId === id ? "seeker" : "lister",
+          with: other
+            ? { id: other.id, name: other.name, publicEmail: other.email }
+            : { id: otherId, name: "Deleted user", publicEmail: null },
+          listing: listing
+            ? { id: listing.id, slug: listing.slug, title: listing.title }
+            : null,
+          messageCount: messages.length,
+          lastMessage: last ? last.body.slice(0, 160) : null,
+          lastMessageAt: c.lastMessageAt,
+          contactShared: Boolean(c.seekerRevealedAt && c.listerRevealedAt),
+        };
+      }),
+      reviews: reviews.map((r) => {
+        const listing = listingById.get(r.listingId);
+        return {
+          id: r.id,
+          overallRating: r.overallRating,
+          comment: r.body,
+          createdAt: r.createdAt,
+          listing: listing
+            ? { id: listing.id, slug: listing.slug, title: listing.title }
+            : null,
+        };
+      }),
+      tickets,
+    };
+  }
+
+  /**
+   * One conversation in full, as typed (before contact-detail masking), for
+   * investigating reports and support tickets.
+   */
+  @Get(":id/conversations/:conversationId")
+  async conversation(
+    @Param("id") id: string,
+    @Param("conversationId") conversationId: string,
+  ) {
+    const conversation = await this.conversations.findById(conversationId);
+    if (
+      !conversation ||
+      (conversation.seekerId !== id && conversation.listerId !== id)
+    ) {
+      throw new NotFound("Conversation");
+    }
+
+    const [messages, people, listing] = await Promise.all([
+      this.conversations.listMessages(conversation.id),
+      this.users.findManyByIds([conversation.seekerId, conversation.listerId]),
+      this.listings.findById(conversation.listingId),
+    ]);
+    const nameOf = (userId: string) => people.get(userId)?.name ?? "Deleted user";
+
+    return {
+      id: conversation.id,
+      seeker: { id: conversation.seekerId, name: nameOf(conversation.seekerId) },
+      lister: { id: conversation.listerId, name: nameOf(conversation.listerId) },
+      listing: listing
+        ? { id: listing.id, slug: listing.slug, title: listing.title }
+        : null,
+      messages: messages.map((m) => ({
+        id: m.id,
+        senderId: m.senderId,
+        senderName: nameOf(m.senderId),
+        text: m.body,
+        masked: m.redactedBody !== null,
+        hidden: m.hiddenAt !== null,
+        createdAt: m.createdAt,
+      })),
     };
   }
 
@@ -215,6 +355,8 @@ export class AdminUsersController {
 
     await this.users.softDelete(id);
     await this.audit(admin, "deleteuser", id, "Account deleted by super admin");
+    // `target` was read before the delete, so it still has the real details.
+    this.alerts.notify({ kind: "admindelete", user: target, admin });
   }
 
   private async audit(

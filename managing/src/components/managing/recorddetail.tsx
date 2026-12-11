@@ -9,6 +9,8 @@ import {
   type AdminUserDetail,
 } from "@/lib/api/superadmin";
 import { formatRupees } from "@/lib/format/rupees";
+import { UserActivityPanel } from "./useractivity";
+import { UserVerificationPanel } from "./userverification";
 
 export function ListingRecordDetail({ id }: { id: string }) {
   const [data, setData] = useState<AdminListingDetail | null>(null);
@@ -38,7 +40,7 @@ export function ListingRecordDetail({ id }: { id: string }) {
       <dl className="mt-6 grid gap-4 rounded-card border border-line bg-surface p-5 sm:grid-cols-2">
         <Fact label="Rent" value={`${formatRupees(listing.rentPaise)}/month`} />
         <Fact label="Location" value={`${listing.locality?.name ?? "Unknown"} · ${listing.city?.name ?? "Unknown"}`} />
-        <Fact label="Owner" value={owner ? `${owner.name} · ${owner.publicEmail}` : "Unknown"} />
+        <Fact label="Owner" value={owner ? `${owner.name} · ${owner.email}` : "Unknown"} />
         <Fact label="Reports" value={String(reportCount)} />
         <Fact label="Room type" value={listing.roomType} />
         <Fact label="Submitted" value={listing.submittedAt ? new Date(listing.submittedAt).toLocaleString("en-IN") : "Not submitted"} />
@@ -66,7 +68,7 @@ export function UserRecordDetail({ id }: { id: string }) {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-ink">{data.user.name}</h1>
-          <p className="mt-1 text-sm text-ink-muted">{data.publicEmail}</p>
+          <p className="mt-1 text-sm text-ink-muted">{data.email}</p>
         </div>
         <Badge tone={data.user.trustLevel === "restricted" ? "danger" : "success"}>
           {data.user.trustLevel}
@@ -74,13 +76,15 @@ export function UserRecordDetail({ id }: { id: string }) {
       </div>
       <dl className="mt-6 grid gap-4 rounded-card border border-line bg-surface p-5 sm:grid-cols-2">
         <Fact label="Role" value={data.user.role} />
-        <Fact label="Phone" value={data.publicPhone ?? "Not added"} />
+        <Fact label="Phone" value={data.phone ?? "Not added"} />
         <Fact label="Reports" value={String(data.reportCount)} />
         <Fact label="Joined" value={new Date(data.user.createdAt).toLocaleString("en-IN")} />
         {Object.entries(data.listingCounts).map(([status, count]) => (
           <Fact key={status} label={`${status} listings`} value={String(count)} />
         ))}
       </dl>
+      <UserVerificationPanel userId={id} initial={data.user.verifications ?? []} />
+      <UserActivityPanel userId={id} />
     </div>
   );
 }

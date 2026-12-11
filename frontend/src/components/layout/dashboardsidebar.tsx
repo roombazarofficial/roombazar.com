@@ -12,6 +12,7 @@ const items = [
   { href: routes.inbox, label: "Inbox" },
   { href: routes.saved, label: "Saved" },
   { href: routes.verification, label: "Verification" },
+  { href: routes.support, label: "Help & support" },
   { href: routes.profile, label: "Profile" },
   { href: routes.settings, label: "Settings" },
 ];

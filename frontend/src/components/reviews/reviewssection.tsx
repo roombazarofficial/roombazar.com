@@ -8,7 +8,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StarDisplay } from "./starrating";
 import { ReviewCard } from "./reviewcard";
 import { ReviewForm } from "./reviewform";
-import { fetchListingReviews, fetchMyReview } from "@/lib/api/reviews.client";
+import {
+  fetchListingReviews,
+  fetchMyReview,
+  fetchReviewEligibility,
+  type ReviewEligibility,
+} from "@/lib/api/reviews.client";
 import { useAuthUi } from "@/store/authuistore";
 import type { PropertyReview, ReviewListResponse, ReviewSort } from "@/types/review";
 
@@ -34,6 +39,8 @@ export function ReviewsSection({
   const [loading, setLoading] = useState(true);
   const [myReview, setMyReview] = useState<PropertyReview | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [eligibility, setEligibility] = useState<ReviewEligibility | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   async function load(currentSort: ReviewSort) {
     setLoading(true);
@@ -55,11 +62,15 @@ export function ReviewsSection({
   useEffect(() => {
     if (!user) {
       setMyReview(null);
+      setEligibility(null);
       return;
     }
     fetchMyReview(listingId)
       .then(setMyReview)
       .catch(() => setMyReview(null));
+    fetchReviewEligibility(listingId)
+      .then(setEligibility)
+      .catch(() => setEligibility(null));
   }, [listingId, user]);
 
   function handleWriteReview() {
@@ -70,6 +81,12 @@ export function ReviewsSection({
       });
       return;
     }
+    // Reviews are only from people who contacted the owner, so they stay genuine.
+    if (eligibility && !eligibility.canReview && !myReview) {
+      setNotice(eligibility.reason ?? "You can't review this listing yet.");
+      return;
+    }
+    setNotice(null);
     setFormOpen(true);
   }
 
@@ -110,6 +127,12 @@ export function ReviewsSection({
           {myReview ? "Update your review" : "Write a review"}
         </Button>
       </div>
+
+      {notice && (
+        <p className="mt-3 rounded-control bg-surface-muted px-3 py-2 text-sm text-ink-muted">
+          {notice}
+        </p>
+      )}
 
       {summary && summary.count > 0 && (
         <div className="mt-4 max-w-xs space-y-1">

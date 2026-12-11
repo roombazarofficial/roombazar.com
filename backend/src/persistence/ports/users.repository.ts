@@ -27,6 +27,8 @@ export interface UsersRepository {
   findManyByIds(ids: string[]): Promise<Map<string, User>>;
   findForAdmin(criteria: UserAdminCriteria): Promise<UserPage>;
   countByRole(role: User["role"]): Promise<number>;
+  /** Live (not deleted) accounts with this role, e.g. every super admin. */
+  findByRole(role: User["role"]): Promise<User[]>;
 
   create(user: User): Promise<User>;
   update(id: string, patch: Partial<User>): Promise<User>;

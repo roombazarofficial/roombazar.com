@@ -33,6 +33,7 @@ import {
   type PublicUserStats,
 } from "src/modules/listings/listings.presenter";
 import { policyFor } from "src/common/trustlevels";
+import { AdminAlertsService } from "src/modules/adminalerts/adminalerts.service";
 import type { User } from "src/domain/user.entity";
 
 const updateProfileSchema = z.object({
@@ -53,6 +54,7 @@ export class UsersController {
     @Inject(LISTINGS_REPOSITORY) private readonly listings: ListingsRepository,
     @Inject(CONVERSATIONS_REPOSITORY)
     private readonly conversations: ConversationsRepository,
+    private readonly alerts: AdminAlertsService,
   ) {}
 
   @Public()
@@ -76,6 +78,8 @@ export class UsersController {
   @HttpCode(204)
   async deleteMe(@CurrentUser() user: User) {
     await this.users.softDelete(user.id);
+    // `user` still holds the name and email from before they were anonymised.
+    this.alerts.notify({ kind: "selfdelete", user });
   }
 
   @Public()
@@ -107,6 +111,7 @@ export class UsersController {
       publicPhone: user.phone,
       publicPhoneVerifiedAt: user.phoneVerifiedAt,
       email: user.email,
+      emailVerifiedAt: user.emailVerifiedAt,
       role: user.role,
       limits: policyFor(user.trustLevel),
       unreadMessageCount,

@@ -27,6 +27,8 @@ export function completeSignup(input: {
   code: string;
   password: string;
   name: string;
+  /** 10-digit Indian mobile number, no country code. */
+  phone: string;
 }) {
   return api.post<{ user: CurrentUser }>("/auth/signup/complete", input);
 }

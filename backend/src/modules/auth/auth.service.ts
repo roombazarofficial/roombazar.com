@@ -21,6 +21,7 @@ import {
   verificationEmail,
 } from "src/modules/mail/templates";
 import type { User } from "src/domain/user.entity";
+import { AdminAlertsService } from "src/modules/adminalerts/adminalerts.service";
 import { hashPassword, passwordProblem, verifyPassword } from "./password";
 import { createEmailCode, createSessionToken, hashCode, hashToken } from "./tokens";
 
@@ -44,6 +45,7 @@ export class AuthService {
     @Inject(AUTH_REPOSITORY) private readonly auth: AuthRepository,
     @Inject(USERS_REPOSITORY) private readonly users: UsersRepository,
     private readonly mail: MailService,
+    private readonly alerts: AdminAlertsService,
   ) {}
 
   /**
@@ -73,7 +75,13 @@ export class AuthService {
   }
 
   async completeSignup(
-    input: { email: string; code: string; password: string; name: string },
+    input: {
+      email: string;
+      code: string;
+      password: string;
+      name: string;
+      phone: string;
+    },
     context: SessionContext,
   ): Promise<{ user: User; token: string; expiresAt: string }> {
     const problem = passwordProblem(input.password);
@@ -100,7 +108,8 @@ export class AuthService {
       email: input.email,
       emailVerifiedAt: now,
       passwordHash: await hashPassword(input.password),
-      phone: null,
+      // Collected at signup but not verified: only the email gets a code.
+      phone: input.phone,
       phoneVerifiedAt: null,
       name: input.name,
       avatarUrl: null,
@@ -113,6 +122,7 @@ export class AuthService {
     });
 
     const session = await this.openSession(user.id, context);
+    this.alerts.notify({ kind: "signup", user });
 
     return { user, ...session };
   }
@@ -147,6 +157,7 @@ export class AuthService {
     }
 
     const session = await this.openSession(user.id, context);
+    this.alerts.notify({ kind: "login", user, ...context });
 
     return { user, ...session };
   }

@@ -1411,3 +1411,76 @@ model NotificationLog {
   @@index([targetType])
   @@map("notification_logs")
 }
+
+// ─── Support tickets ────────────────────────────────────────────────────────
+
+enum SupportTicketStatus {
+  /// Raised, nobody from RoomBazar has answered yet.
+  open
+  /// A super admin is working on it (has replied or involved the lister).
+  inprogress
+  closed
+}
+
+enum SupportTicketCategory {
+  listing
+  booking
+  payment
+  account
+  other
+}
+
+/// Which side of the ticket a message belongs to. The customer and the lister
+/// never see each other's thread: the super admin talks to each separately.
+enum SupportChannel {
+  customer
+  lister
+}
+
+/// A customer's request for help. Ids are stored as plain ObjectIds rather
+/// than relations so the User and Listing models don't need back-references.
+model SupportTicket {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+
+  customerId String  @map("customer_id") @db.ObjectId
+  /// The listing the problem is about, if any.
+  listingId  String? @map("listing_id") @db.ObjectId
+  /// Set once a super admin brings the listing's owner into the ticket.
+  listerId   String? @map("lister_id") @db.ObjectId
+
+  subject  String
+  category SupportTicketCategory
+  status   SupportTicketStatus   @default(open)
+
+  closedAt   DateTime? @map("closed_at")
+  closedById String?   @map("closed_by_id") @db.ObjectId
+
+  lastMessageAt DateTime @default(now()) @map("last_message_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  messages SupportTicketMessage[]
+
+  @@index([customerId, lastMessageAt])
+  @@index([listerId, lastMessageAt])
+  @@index([status, lastMessageAt])
+  @@map("support_tickets")
+}
+
+model SupportTicketMessage {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  ticketId String @map("ticket_id") @db.ObjectId
+  senderId String @map("sender_id") @db.ObjectId
+
+  /// "customer" | "lister" | "admin"
+  senderRole String         @map("sender_role")
+  channel    SupportChannel
+  text       String
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("support_ticket_messages")
+}

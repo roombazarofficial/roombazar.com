@@ -13,6 +13,7 @@ const groups = [
     heading: "Queues",
     items: [
       { href: "/approvals", label: "Approvals" },
+      { href: "/support", label: "Support tickets" },
       { href: "/reports", label: "Reports" },
       { href: "/verification", label: "Verification" },
       { href: "/localities/requests", label: "Locality requests" },

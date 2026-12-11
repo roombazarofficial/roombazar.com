@@ -38,7 +38,7 @@ export class MemoryUsersRepository implements UsersRepository {
   }
 
   async findForAdmin(criteria: UserAdminCriteria): Promise<UserPage> {
-    let users = [...this.rows.values()];
+    let users = [...this.rows.values()].filter((user) => !user.deletedAt);
     if (criteria.role) users = users.filter((user) => user.role === criteria.role);
     if (criteria.trustLevel) {
       users = users.filter((user) => user.trustLevel === criteria.trustLevel);
@@ -60,6 +60,12 @@ export class MemoryUsersRepository implements UsersRepository {
       totalItems: users.length,
       totalPages: Math.max(1, Math.ceil(users.length / criteria.pageSize)),
     };
+  }
+
+  async findByRole(role: User["role"]): Promise<User[]> {
+    return [...this.rows.values()].filter(
+      (user) => user.role === role && !user.deletedAt,
+    );
   }
 
   async countByRole(role: User["role"]): Promise<number> {

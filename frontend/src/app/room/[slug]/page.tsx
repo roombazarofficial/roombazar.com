@@ -18,7 +18,11 @@ import { FreshnessLabel } from "@/components/listing/freshnesslabel";
 import { SaveListingButton } from "@/components/listing/savelistingbutton";
 import { ListingGrid } from "@/components/listing/listinggrid";
 import { Badge } from "@/components/ui/badge";
-import { getListingBySlug, getSimilarListings } from "@/lib/api/listings";
+import {
+  getListingBySlug,
+  getListingReviews,
+  getSimilarListings,
+} from "@/lib/api/listings";
 import { roomTypeLabels, furnishingLabels } from "@/lib/constants/roomtypes";
 import { formatRupees } from "@/lib/format/rupees";
 import { routes } from "@/lib/constants/routes";
@@ -26,6 +30,15 @@ import { routes } from "@/lib/constants/routes";
 type Params = Promise<{ slug: string }>;
 
 export const revalidate = 3600;
+
+/**
+ * No rooms are pre-built at deploy time. Declaring this (even empty) makes the
+ * route ISR: each room renders on its first visit, then is served from cache and
+ * refreshed in the background, instead of hitting the backend on every request.
+ */
+export async function generateStaticParams() {
+  return [];
+}
 
 export async function generateMetadata({
   params,
@@ -80,12 +93,15 @@ export default async function Page({ params }: { params: Params }) {
   const listing = await getListingBySlug(slug);
   if (!listing) notFound();
 
-  const similar = await getSimilarListings(listing);
+  const [similar, reviews] = await Promise.all([
+    getSimilarListings(listing),
+    getListingReviews(listing.id),
+  ]);
   const isLive = listing.status === "active";
 
   return (
     <SiteShell>
-      <ListingStructuredData listing={listing} />
+      <ListingStructuredData listing={listing} reviews={reviews} />
       <RecordRecentlyViewed listing={listing} />
 
       <BreadcrumbStructuredData
@@ -227,6 +243,16 @@ export default async function Page({ params }: { params: Params }) {
           <aside className="lg:sticky lg:top-24 lg:self-start">
             <ListingListerPanel listing={listing} />
 
+            <p className="mt-3 text-center text-sm text-ink-muted">
+              Problem with this listing or owner?{" "}
+              <Link
+                href={`${routes.support}?listing=${listing.id}`}
+                rel="nofollow"
+                className="text-brand-700 underline hover:text-brand-800"
+              >
+                Get help
+              </Link>
+            </p>
           </aside>
 
         </div>

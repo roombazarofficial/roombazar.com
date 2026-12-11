@@ -1,17 +1,59 @@
 import type { Listing } from "@/types/listing";
 import type { Locality } from "@/types/locality";
+import type { ReviewListResponse } from "@/types/review";
 import { siteUrl, socialProfiles, founders, siteEmail } from "@/lib/seo/site";
 
 /**
  * JSON-LD for listing detail pages.
  * Maps real room data into Schema.org Accommodation and RealEstateListing schemas.
+ *
+ * When the listing has reviews, it also carries `aggregateRating` and the
+ * latest reviews. "Product" is added to the types because Google only shows
+ * review stars in results for certain types, and Product is the one that fits
+ * a priced listing. The reviews are from people who contacted the owner, so
+ * they are genuine third-party reviews, as Google's review policy requires.
  */
-export function ListingStructuredData({ listing }: { listing: Listing }) {
+export function ListingStructuredData({
+  listing,
+  reviews,
+}: {
+  listing: Listing;
+  reviews?: ReviewListResponse | null;
+}) {
   const photos = listing.photos?.map((p) => p.url) ?? [];
+  const rated = reviews && reviews.summary.count > 0 ? reviews : null;
 
   const data = {
     "@context": "https://schema.org",
-    "@type": ["Accommodation", "RealEstateListing"],
+    "@type": rated
+      ? ["Accommodation", "RealEstateListing", "Product"]
+      : ["Accommodation", "RealEstateListing"],
+    aggregateRating: rated
+      ? {
+          "@type": "AggregateRating",
+          ratingValue: Number(rated.summary.average.toFixed(1)),
+          reviewCount: rated.summary.count,
+          bestRating: 5,
+          worstRating: 1,
+        }
+      : undefined,
+    review: rated
+      ? rated.items
+          .filter((item) => item.body?.trim())
+          .slice(0, 5)
+          .map((item) => ({
+            "@type": "Review",
+            author: { "@type": "Person", name: item.author.name },
+            datePublished: item.createdAt.slice(0, 10),
+            reviewBody: item.body,
+            reviewRating: {
+              "@type": "Rating",
+              ratingValue: item.overallRating,
+              bestRating: 5,
+              worstRating: 1,
+            },
+          }))
+      : undefined,
     name: listing.title,
     description: listing.description,
     url: `${siteUrl}/room/${listing.slug}`,
@@ -232,7 +274,8 @@ function JsonLd({ data }: { data: unknown }) {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }}
+      // "<" is escaped so user text (review bodies) can never close the script tag.
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }}
     />
   );
 }

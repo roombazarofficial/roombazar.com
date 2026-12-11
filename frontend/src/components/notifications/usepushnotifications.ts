@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import {
   currentPermission,
@@ -38,13 +38,9 @@ export interface PushState {
 /**
  * Owns web-push state for the signed-in user's current browser.
  *
- * As soon as a signed-in visitor's permission is still undecided, this
- * auto-triggers the browser's native permission popup once (no button click
- * required) — see the auto-prompt effect below. If permission was already
- * granted (e.g. on a previous visit) the device is silently re-registered so a
- * rotated token stays current. The soft card (`showPrompt`) is a fallback for
- * browsers that silently ignore a permission request not triggered by a user
- * gesture.
+ * If permission was already granted (e.g. on a previous visit) the device is
+ * silently re-registered so a rotated token stays current. Permission is only
+ * requested from a click (`enable`), never automatically.
  */
 export function usePushNotifications(enabled: boolean): PushState {
   const [permission, setPermission] = useState<PermissionState>("unsupported");
@@ -123,19 +119,13 @@ export function usePushNotifications(enabled: boolean): PushState {
     setDismissed(true);
   }, []);
 
-  // Auto-fire the native permission popup once per sign-in, on whatever page
-  // the visitor happens to be on (landing page included) — no click needed.
-  // Guarded with a ref, not state, so it can never re-fire from its own
-  // permission/registered updates; it only runs again after a fresh mount
-  // (e.g. a new login).
-  const autoPrompted = useRef(false);
-  useEffect(() => {
-    if (!enabled || !available) return;
-    if (currentPermission() !== "default") return;
-    if (autoPrompted.current) return;
-    autoPrompted.current = true;
-    void enable();
-  }, [enabled, available, enable]);
+  /*
+    No automatic permission request. Chrome and Firefox quietly block (or hide
+    behind an address-bar icon) a permission request that isn't triggered by a
+    click, and repeated ignored requests can get the site auto-blocked. The
+    native prompt is only ever opened from a button: the sign-up popup or the
+    soft card, both in NotificationCenter.
+  */
 
   const showPrompt =
     enabled &&

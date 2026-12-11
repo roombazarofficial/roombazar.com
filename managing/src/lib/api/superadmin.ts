@@ -147,8 +147,9 @@ export interface AdminListingDetail {
   owner: {
     id: string;
     name: string;
-    publicEmail: string;
-    publicPhone: string | null;
+    // The API serializer renames `publicEmail` → `email` and `publicPhone` → `phone`.
+    email: string;
+    phone: string | null;
     trustLevel: string;
     joinedAt: string;
   } | null;
@@ -178,6 +179,8 @@ export interface AdminUser {
   phone: string | null;
   role: "user" | "moderator" | "admin" | "superadmin";
   trustLevel: "new" | "verified" | "trusted" | "restricted";
+  /** Approved verifications: any of phone, email, governmentid, ownership. */
+  verifications?: VerificationKind[];
   createdAt: string;
   deletedAt: string | null;
 }
@@ -192,8 +195,9 @@ export const getUsers = (params: Record<string, string | number> = {}) => {
 
 export interface AdminUserDetail {
   user: AdminUser;
-  publicEmail: string;
-  publicPhone: string | null;
+  // The API serializer renames `publicEmail` → `email` and `publicPhone` → `phone`.
+  email: string;
+  phone: string | null;
   limits: Record<string, number | boolean>;
   listingCounts: Record<string, number>;
   reportCount: number;
@@ -463,3 +467,173 @@ export const getNotificationHistory = (page = 1, pageSize = 20) =>
 
 export const getNotificationDetail = (id: string) =>
   request<NotificationLogDetail>(`/notifications/${id}`);
+
+// ─── User activity (listings, chats, reviews, tickets) ──────────────────────
+
+export interface UserActivity {
+  listings: {
+    id: string;
+    slug: string;
+    title: string;
+    status: string;
+    rentPaise: number;
+    createdAt: string;
+  }[];
+  conversations: {
+    id: string;
+    role: "seeker" | "lister";
+    // The API serializer renames `publicEmail` → `email`.
+    with: { id: string; name: string; email: string | null };
+    listing: { id: string; slug: string; title: string } | null;
+    messageCount: number;
+    lastMessage: string | null;
+    lastMessageAt: string;
+    contactShared: boolean;
+  }[];
+  reviews: {
+    id: string;
+    overallRating: number;
+    comment: string;
+    createdAt: string;
+    listing: { id: string; slug: string; title: string } | null;
+  }[];
+  tickets: (SupportTicketSummary & { role: "customer" | "lister" })[];
+}
+
+export interface AdminConversation {
+  id: string;
+  seeker: { id: string; name: string };
+  lister: { id: string; name: string };
+  listing: { id: string; slug: string; title: string } | null;
+  messages: {
+    id: string;
+    senderId: string;
+    senderName: string;
+    text: string;
+    masked: boolean;
+    hidden: boolean;
+    createdAt: string;
+  }[];
+}
+
+export const getUserActivity = (id: string) =>
+  request<UserActivity>(`/users/${id}/activity`);
+
+export const getUserConversation = (userId: string, conversationId: string) =>
+  request<AdminConversation>(`/users/${userId}/conversations/${conversationId}`);
+
+// ─── Support tickets ────────────────────────────────────────────────────────
+
+export type SupportTicketStatus = "open" | "inprogress" | "closed";
+export type SupportChannel = "customer" | "lister";
+
+export const supportCategoryLabels: Record<string, string> = {
+  listing: "Listing problem",
+  booking: "Visit / booking",
+  payment: "Payment or scam",
+  account: "Account",
+  other: "Other",
+};
+
+export const supportStatusLabels: Record<SupportTicketStatus, string> = {
+  open: "Open",
+  inprogress: "In progress",
+  closed: "Closed",
+};
+
+export interface SupportTicketSummary {
+  id: string;
+  reference: string;
+  subject: string;
+  category: string;
+  status: SupportTicketStatus;
+  listingId: string | null;
+  hasLister: boolean;
+  lastMessageAt: string;
+  createdAt: string;
+  closedAt: string | null;
+}
+
+interface Person {
+  id: string;
+  name: string;
+}
+
+// The API serializer renames `publicEmail` → `email` and `publicPhone` → `phone`.
+interface ContactPerson extends Person {
+  email: string;
+  phone: string | null;
+}
+
+export interface SupportTicketList {
+  counts: Record<SupportTicketStatus, number>;
+  items: (SupportTicketSummary & { customer: Person | null; lister: Person | null })[];
+}
+
+export interface SupportTicketDetail {
+  ticket: SupportTicketSummary;
+  customer: ContactPerson | null;
+  lister: ContactPerson | null;
+  listing: {
+    id: string;
+    slug: string;
+    title: string;
+    status: string;
+    owner: ContactPerson | null;
+  } | null;
+  closedBy: Person | null;
+  messages: {
+    id: string;
+    channel: SupportChannel;
+    senderRole: "customer" | "lister" | "admin";
+    sender: Person | null;
+    text: string;
+    createdAt: string;
+  }[];
+}
+
+export const listSupportTickets = (status: SupportTicketStatus | null) =>
+  request<SupportTicketList>(`/support/tickets${status ? `?status=${status}` : ""}`);
+
+export const getSupportTicket = (id: string) =>
+  request<SupportTicketDetail>(`/support/tickets/${id}`);
+
+export const replySupportTicket = (id: string, channel: SupportChannel, text: string) =>
+  request<SupportTicketDetail>(`/support/tickets/${id}/messages`, {
+    method: "POST",
+    body: JSON.stringify({ channel, text }),
+  });
+
+export const involveSupportLister = (id: string, question: string) =>
+  request<SupportTicketDetail>(`/support/tickets/${id}/involve-lister`, {
+    method: "POST",
+    body: JSON.stringify({ question }),
+  });
+
+export const closeSupportTicket = (id: string) =>
+  request<SupportTicketDetail>(`/support/tickets/${id}/close`, { method: "POST" });
+
+export const reopenSupportTicket = (id: string) =>
+  request<SupportTicketDetail>(`/support/tickets/${id}/reopen`, { method: "POST" });
+
+// ─── Manual verification ────────────────────────────────────────────────────
+
+export type VerificationKind = "phone" | "email" | "governmentid" | "ownership";
+
+export const verificationLabels: Record<VerificationKind, string> = {
+  phone: "Phone number",
+  email: "Email address",
+  governmentid: "Government ID",
+  ownership: "Proof of ownership",
+};
+
+export const setUserVerification = (
+  userId: string,
+  kind: VerificationKind,
+  verified: boolean,
+  note?: string,
+) =>
+  request<{ verifications: VerificationKind[] }>(`/verifications/users/${userId}`, {
+    method: "POST",
+    body: JSON.stringify({ kind, verified, note }),
+  });

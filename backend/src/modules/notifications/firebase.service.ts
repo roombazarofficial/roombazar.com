@@ -17,10 +17,15 @@ export interface FcmSendResult {
   invalidTokens: string[];
 }
 
+/*
+  Only codes that mean "this token is dead". `messaging/invalid-argument` is
+  deliberately NOT here: FCM also returns it when the *payload* is wrong (for
+  example a relative `fcmOptions.link`), and treating it as a dead token
+  deleted every working device on a single bad send.
+*/
 const INVALID_TOKEN_CODES = new Set([
   "messaging/invalid-registration-token",
   "messaging/registration-token-not-registered",
-  "messaging/invalid-argument",
 ]);
 
 /**
@@ -36,8 +41,26 @@ export class FirebaseService implements OnModuleInit {
   private readonly logger = new Logger(FirebaseService.name);
   private app: App | null = null;
   private messaging: Messaging | null = null;
+  private readonly siteUrl: string;
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(private readonly config: ConfigService) {
+    this.siteUrl = (
+      config.get<string>("PUBLIC_SITE_URL") ?? "https://www.roombazar.com"
+    ).replace(/\/+$/, "");
+  }
+
+  /**
+   * FCM requires `webpush.fcmOptions.link` to be an absolute https URL and
+   * rejects the whole message otherwise. Callers pass site paths like
+   * "/dashboard/inbox/…", so those are made absolute here; anything that still
+   * isn't https (e.g. a localhost site URL in development) gets no link, and
+   * the service worker falls back to `data.url` on click.
+   */
+  private absoluteLink(url: string | undefined): string | undefined {
+    if (!url) return undefined;
+    const absolute = url.startsWith("/") ? `${this.siteUrl}${url}` : url;
+    return absolute.startsWith("https://") ? absolute : undefined;
+  }
 
   onModuleInit(): void {
     const projectId = this.config.get<string>("FIREBASE_PROJECT_ID");
@@ -104,7 +127,7 @@ export class FirebaseService implements OnModuleInit {
       return result;
     }
 
-    const link = payload.data?.url;
+    const link = this.absoluteLink(payload.data?.url);
 
     for (let i = 0; i < unique.length; i += 500) {
       const batch = unique.slice(i, i + 500);
@@ -131,11 +154,13 @@ export class FirebaseService implements OnModuleInit {
         response.responses.forEach((res, index) => {
           if (res.success) return;
           const code = res.error?.code ?? "";
+          // Always log the reason, so a failed send can be diagnosed.
+          this.logger.warn(
+            `FCM send failed: ${code || "unknown"} — ${res.error?.message ?? ""}`,
+          );
           if (INVALID_TOKEN_CODES.has(code)) {
             const dead = batch[index];
             if (dead) result.invalidTokens.push(dead);
-          } else {
-            this.logger.warn(`FCM send failed: ${code || "unknown"}`);
           }
         });
       } catch (error) {

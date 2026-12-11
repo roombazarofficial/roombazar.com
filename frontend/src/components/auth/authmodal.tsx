@@ -19,6 +19,7 @@ import {
   startSignup,
   verifyEmailCode,
 } from "@/lib/api/auth";
+import { ASK_PUSH_AFTER_SIGNUP } from "@/components/notifications/constants";
 
 const CODE_LENGTH = 6;
 const RESEND_SECONDS = 30;
@@ -26,7 +27,33 @@ const RESEND_SECONDS = 30;
 /** Mirrors the server rule in backend/src/modules/auth/password.ts. */
 const MIN_PASSWORD = 6;
 
+/** Mirrors the server rule in backend/src/modules/auth/dto/auth.dto.ts. */
+const PHONE_PATTERN = /^[6-9]\d{9}$/;
+
 type Step = "email" | "password" | "code" | "details" | "reset";
+
+type DetailField = "name" | "phone" | "password";
+type DetailErrors = Partial<Record<DetailField, string>>;
+
+/** Accepts "98765 43210", "+91 98765-43210", "098765..." and keeps the 10 digits. */
+function normalizePhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
+  return digits;
+}
+
+function detailProblems(name: string, phone: string, password: string): DetailErrors {
+  const problems: DetailErrors = {};
+  if (name.trim().length < 2) problems.name = "Tell us your name.";
+  if (!PHONE_PATTERN.test(normalizePhone(phone))) {
+    problems.phone = "Enter a valid 10-digit Indian mobile number.";
+  }
+  if (password.length < MIN_PASSWORD) {
+    problems.password = `At least ${MIN_PASSWORD} characters.`;
+  }
+  return problems;
+}
 
 function messageOf(error: unknown, fallback: string): string {
   if (error instanceof ApiRequestError) {
@@ -49,6 +76,8 @@ export function AuthModal() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [detailErrors, setDetailErrors] = useState<DetailErrors>({});
   const [digits, setDigits] = useState<string[]>(
     Array.from({ length: CODE_LENGTH }, () => ""),
   );
@@ -69,6 +98,8 @@ export function AuthModal() {
     setEmail("");
     setPassword("");
     setName("");
+    setPhone("");
+    setDetailErrors({});
     setDigits(Array.from({ length: CODE_LENGTH }, () => ""));
     setError(null);
     setBusy(false);
@@ -87,7 +118,8 @@ export function AuthModal() {
    *
    * Asking the API whether the address is registered means nobody has to pick
    * between "sign in" and "sign up" before typing anything: an existing user
-   * goes to a password, a new one to a verification code.
+   * goes to a password, a new one to the signup details form. The email code
+   * is only sent once those details are filled in.
    */
   async function submitEmail() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address())) {
@@ -101,13 +133,7 @@ export function AuthModal() {
     try {
       const { registered } = await lookupEmail(address());
 
-      if (registered) {
-        setStep("password");
-      } else {
-        await startSignup(address());
-        setSecondsLeft(RESEND_SECONDS);
-        setStep("code");
-      }
+      setStep(registered ? "password" : "details");
     } catch (caught) {
       setError(messageOf(caught, "Something went wrong. Try again."));
     } finally {
@@ -134,44 +160,84 @@ export function AuthModal() {
     }
   }
 
-  /** Verifies the OTP with the backend before allowing the user to proceed. */
+  /**
+   * Signup: the code is the last step, so a correct code creates the account
+   * straight away. Password reset: the code unlocks the new-password form.
+   */
   async function submitCode() {
     const code = digits.join("");
     if (code.length !== CODE_LENGTH) return;
     setError(null);
     setBusy(true);
 
-    try {
-      await verifyEmailCode({
-        email: address(),
-        code,
-        purpose: resetting ? "passwordreset" : "signup",
-      });
-
-      setStep(resetting ? "reset" : "details");
-    } catch (caught) {
-      setError(messageOf(caught, "That code is wrong or has expired."));
-    } finally {
-      setBusy(false);
+    if (resetting) {
+      try {
+        await verifyEmailCode({ email: address(), code, purpose: "passwordreset" });
+        setStep("reset");
+      } catch (caught) {
+        setError(messageOf(caught, "That code is wrong or has expired."));
+      } finally {
+        setBusy(false);
+      }
+      return;
     }
-  }
-
-  async function submitDetails() {
-    setBusy(true);
-    setError(null);
 
     try {
       const { user } = await completeSignup({
         email: address(),
-        code: digits.join(""),
+        code,
         password,
         name: name.trim(),
+        phone: normalizePhone(phone),
       });
 
+      // Tells NotificationCenter to ask this brand-new user for push permission.
+      try {
+        sessionStorage.setItem(ASK_PUSH_AFTER_SIGNUP, "1");
+      } catch {
+        /* storage blocked: they still get the soft prompt later */
+      }
       setUser(user);
       finish();
     } catch (caught) {
-      setError(messageOf(caught, "Could not create your account."));
+      // The server checks the details before it spends the code, so a problem
+      // with them sends the person back to fix it with the code still valid.
+      const fields = caught instanceof ApiRequestError ? caught.body.fields : undefined;
+      const detailFields = fields
+        ? (Object.keys(fields).filter((key) =>
+            ["name", "phone", "password"].includes(key),
+          ) as DetailField[])
+        : [];
+
+      if (fields && detailFields.length > 0) {
+        setDetailErrors(
+          Object.fromEntries(detailFields.map((key) => [key, fields[key]])),
+        );
+        setStep("details");
+      } else {
+        setError(messageOf(caught, "That code is wrong or has expired."));
+      }
+      setBusy(false);
+    }
+  }
+
+  /** Checks the signup details, then emails the verification code. */
+  async function submitDetails() {
+    const problems = detailProblems(name, phone, password);
+    setDetailErrors(problems);
+    if (Object.keys(problems).length > 0) return;
+
+    setBusy(true);
+    setError(null);
+
+    try {
+      await startSignup(address());
+      setDigits(Array.from({ length: CODE_LENGTH }, () => ""));
+      setSecondsLeft(RESEND_SECONDS);
+      setStep("code");
+    } catch (caught) {
+      setError(messageOf(caught, "Could not send the code. Try again."));
+    } finally {
       setBusy(false);
     }
   }
@@ -280,7 +346,7 @@ export function AuthModal() {
     email: "Sign in or create an account",
     password: "Welcome back",
     code: resetting ? "Check your email" : "Confirm your email",
-    details: "Finish setting up",
+    details: "Create your account",
     reset: "Choose a new password",
   };
 
@@ -290,7 +356,7 @@ export function AuthModal() {
       "Enter your email and we will take it from there. No password needed to start.",
     password: `Signing in as ${address()}.`,
     code: `We sent a six-digit code to ${address()}.`,
-    details: "Choose a password and tell us your name.",
+    details: "Add your details. We will email you a code to confirm your address.",
     reset: "Your other devices will be signed out.",
   };
 
@@ -526,20 +592,20 @@ export function AuthModal() {
               loading={busy}
               onClick={() => void submitCode()}
             >
-              Continue
+              {resetting ? "Continue" : "Create account"}
             </Button>
 
             <div className="flex items-center justify-between text-sm">
               <button
                 type="button"
                 onClick={() => {
-                  setStep("email");
+                  setStep(resetting ? "email" : "details");
                   setError(null);
                   setDigits(Array.from({ length: CODE_LENGTH }, () => ""));
                 }}
                 className="text-ink-muted hover:text-ink"
               >
-                Change email
+                {resetting ? "Change email" : "Edit details"}
               </button>
 
               {secondsLeft > 0 ? (
@@ -560,26 +626,72 @@ export function AuthModal() {
         {step === "details" && (
           <>
             <Input
-              label="Your name"
+              label="Full name *"
+              required
               autoComplete="name"
               autoFocus
               placeholder="Enter your full name"
               value={name}
+              error={detailErrors.name}
               disabled={busy}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setName(event.target.value);
+                if (detailErrors.name) setDetailErrors((e) => ({ ...e, name: undefined }));
+              }}
+            />
+
+            <div>
+              <Input
+                label="Email address *"
+                type="email"
+                value={address()}
+                readOnly
+                disabled
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setStep("email");
+                  setError(null);
+                }}
+                className="mt-1 text-xs text-brand-700 underline hover:text-brand-800"
+              >
+                Change email
+              </button>
+            </div>
+
+            <Input
+              label="Mobile number *"
+              required
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              placeholder="98765 43210"
+              prefix="+91"
+              maxLength={16}
+              value={phone}
+              error={detailErrors.phone}
+              disabled={busy}
+              onChange={(event) => {
+                setPhone(event.target.value);
+                if (detailErrors.phone) setDetailErrors((e) => ({ ...e, phone: undefined }));
+              }}
             />
 
             <Input
-              label="Password"
+              label="Password *"
+              required
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               hint={`At least ${MIN_PASSWORD} characters.`}
               value={password}
-              error={error ?? undefined}
+              error={detailErrors.password}
               disabled={busy}
               onChange={(event) => {
                 setPassword(event.target.value);
-                if (error) setError(null);
+                if (detailErrors.password) {
+                  setDetailErrors((e) => ({ ...e, password: undefined }));
+                }
               }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") void submitDetails();
@@ -627,14 +739,15 @@ export function AuthModal() {
               }
             />
 
+            {error && <p className="text-sm text-danger">{error}</p>}
+
             <Button
               size="lg"
               fullWidth
               loading={busy}
-              disabled={name.trim().length < 2 || password.length < MIN_PASSWORD}
               onClick={() => void submitDetails()}
             >
-              Create account
+              Send verification code
             </Button>
           </>
         )}

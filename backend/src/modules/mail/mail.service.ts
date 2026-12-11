@@ -3,7 +3,8 @@ import { ConfigService } from "@nestjs/config";
 import { Resend } from "resend";
 
 export interface Mail {
-  to: string;
+  /** One address, or several (admin alerts go to every super admin at once). */
+  to: string | string[];
   subject: string;
   html: string;
   text: string;

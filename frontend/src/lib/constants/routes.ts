@@ -32,6 +32,7 @@ export const routes = {
   profile: "/dashboard/profile",
   verification: "/dashboard/verification",
   settings: "/dashboard/settings",
+  support: "/dashboard/support",
 
   admin: "/admin",
   adminModeration: "/admin/moderation",

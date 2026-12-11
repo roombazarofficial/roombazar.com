@@ -3,6 +3,7 @@ import { serverTryGet } from "./serverclient";
 import type { Listing, ListingSummary } from "@/types/listing";
 import type { SearchFilters } from "@/types/searchfilters";
 import type { Paginated } from "@/types/api";
+import type { ReviewListResponse } from "@/types/review";
 
 const EMPTY_PAGE: Paginated<ListingSummary> = {
   items: [],
@@ -12,7 +13,13 @@ const EMPTY_PAGE: Paginated<ListingSummary> = {
   totalPages: 1,
 };
 
-const SEARCH_TTL = 0;
+/**
+ * Public listing/search reads are cached for 5 minutes. With 0, every request
+ * re-fetched from the backend, which forced room pages to render dynamically
+ * (no-store, ~4 s responses) despite their `revalidate = 3600`, and slow pages
+ * get crawled less. Trade-off: a listing edit can take up to 5 min to show.
+ */
+const SEARCH_TTL = 300;
 
 export function searchListings(
   filters: Partial<SearchFilters> & { citySlug?: string },
@@ -117,4 +124,16 @@ export function getMyListings(): Promise<Listing[]> {
 
 export function getMyListing(id: string): Promise<Listing | null> {
   return serverTryGet<Listing | null>(`/listings/${id}`, null);
+}
+
+/**
+ * Public reviews for a listing, fetched on the server so the rating can go
+ * into the page's structured data for Google. Null if the API is unreachable.
+ */
+export function getListingReviews(listingId: string): Promise<ReviewListResponse | null> {
+  return tryGet<ReviewListResponse | null>(
+    `/listings/${listingId}/reviews?sort=newest`,
+    null,
+    { revalidate: SEARCH_TTL },
+  );
 }

@@ -10,8 +10,15 @@ import {
   Put,
   Query,
   Inject,
+  Req,
 } from "@nestjs/common";
+import type { Request } from "express";
+import { Throttle } from "@nestjs/throttler";
 import { z } from "zod";
+
+/** Crawlers, previews and HTTP tools: not people, so not views. */
+const BOT_USER_AGENT =
+  /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|headless|lighthouse|curl|wget|python|node-fetch|axios|postman/i;
 import { Public } from "src/common/decorators/public.decorator";
 import {
   CurrentUser,
@@ -55,13 +62,35 @@ export class ListingsController {
   @Get("slug/:slug")
   async bySlug(
     @Param("slug") slug: string,
-    @CurrentUserOptional() viewer: User | null,
   ) {
-    const listing = await this.listings.getBySlug(slug);
-
-    void this.listings.recordView(listing.id, viewer);
-
+    /*
+      No view is counted here. This endpoint is called by the website's server
+      (page render, metadata, cache refreshes), by crawlers and by previews, so
+      counting it measured server traffic, not people. Views come from
+      POST /listings/:id/view, which the visitor's browser sends.
+    */
+    await this.listings.getBySlug(slug);
     return this.listings.getDetailBySlug(slug);
+  }
+
+  /**
+   * One view, sent by the visitor's browser when a room page opens. The
+   * browser sends it at most once per listing per session; the owner's own
+   * visits and bots are not counted.
+   */
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
+  @Post(":id/view")
+  @HttpCode(204)
+  async view(
+    @Param("id") id: string,
+    @CurrentUserOptional() viewer: User | null,
+    @Req() request: Request,
+  ) {
+    const agent = request.headers["user-agent"] ?? "";
+    if (!agent || BOT_USER_AGENT.test(agent)) return;
+
+    await this.listings.recordView(id, viewer);
   }
 
   @Get("mine")

@@ -51,6 +51,10 @@ export class PrismaUsersRepository implements UsersRepository {
 
   async findForAdmin(criteria: UserAdminCriteria): Promise<UserPage> {
     const where = {
+      // Deleted accounts are kept (anonymised) for the audit trail, but are
+      // not shown in the admin list. `isSet: false` covers rows that never had
+      // the field; `null` covers rows where it was written empty.
+      AND: [{ OR: [{ deletedAt: { isSet: false } }, { deletedAt: null }] }],
       ...(criteria.role && { platformRole: criteria.role }),
       ...(criteria.trustLevel && { trustLevel: criteria.trustLevel }),
       ...(criteria.query && {
@@ -80,6 +84,18 @@ export class PrismaUsersRepository implements UsersRepository {
       totalItems,
       totalPages: Math.max(1, Math.ceil(totalItems / criteria.pageSize)),
     };
+  }
+
+  async findByRole(role: User["role"]): Promise<User[]> {
+    const rows = await this.prisma.user.findMany({
+      where: {
+        platformRole: role,
+        OR: [{ deletedAt: { isSet: false } }, { deletedAt: null }],
+      },
+      include: userInclude,
+    });
+
+    return rows.map(toDomainUser);
   }
 
   async countByRole(role: User["role"]): Promise<number> {

@@ -32,3 +32,13 @@ export function submitReview(listingId: string, input: SubmitReviewInput) {
 export function submitPlatformFeedback(input: SubmitFeedbackInput) {
   return api.post("/feedback", input);
 }
+
+export interface ReviewEligibility {
+  canReview: boolean;
+  /** "signin", or a sentence explaining why they can't review yet. */
+  reason: string | null;
+}
+
+export function fetchReviewEligibility(listingId: string): Promise<ReviewEligibility> {
+  return api.get<ReviewEligibility>(`/listings/${listingId}/reviews/eligibility`);
+}

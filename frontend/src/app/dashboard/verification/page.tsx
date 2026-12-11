@@ -1,22 +1,17 @@
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/api/users";
+import { profileCompletion, verificationStatus } from "@/lib/verification";
+import { ProfileCompletion } from "@/components/dashboard/profilecompletion";
 
 export default async function Page() {
   const user = await getCurrentUser();
 
-  const isPhoneVerified = Boolean(
-    user?.phoneVerifiedAt || user?.verifications?.includes("phone"),
-  );
-  const isEmailVerified = Boolean(
-    user?.emailVerifiedAt || user?.verifications?.includes("email"),
-  );
-  const isGovIdVerified = Boolean(
-    user?.verifications?.includes("governmentid"),
-  );
-  const isOwnershipVerified = Boolean(
-    user?.verifications?.includes("ownership"),
-  );
+  const status = verificationStatus(user);
+  const isPhoneVerified = status.phone;
+  const isEmailVerified = status.email;
+  const isGovIdVerified = status.governmentid;
+  const isOwnershipVerified = status.ownership;
+  const completion = profileCompletion(user);
 
   const tiers = [
     {
@@ -24,7 +19,7 @@ export default async function Page() {
       title: "Phone number",
       description: isPhoneVerified
         ? `Verified (${user?.phone ?? "Active mobile"})`
-        : "Confirms you can be reached. Required for every account.",
+        : "Confirms you can be reached. Our team will call or message you to confirm it.",
       state: isPhoneVerified ? ("done" as const) : ("available" as const),
       unlocks: "Post up to 2 rooms, message 10 people a day",
     },
@@ -33,28 +28,26 @@ export default async function Page() {
       title: "Email address",
       description: isEmailVerified
         ? `Verified (${user?.email ?? "Active email"})`
-        : "Used for alerts and to recover your account.",
+        : "Used for alerts and to recover your account. Our team will confirm it.",
       state: isEmailVerified ? ("done" as const) : ("available" as const),
       unlocks: "Digest emails for saved searches",
     },
     {
       id: "governmentid",
       title: "Government ID",
-      description:
-        "Verified through DigiLocker. We keep the result and your name, never your Aadhaar number.",
+      description: isGovIdVerified
+        ? "Verified by the RoomBazar team."
+        : "Our team checks an ID that matches your name. We keep the result, never your ID number.",
       state: isGovIdVerified ? ("done" as const) : ("available" as const),
       unlocks: "Verified badge, post up to 5 rooms, higher ranking",
     },
     {
       id: "ownership",
       title: "Proof of ownership",
-      description:
-        "A utility bill or tax receipt matching the address. Reviewed by a person.",
-      state: isOwnershipVerified
-        ? ("done" as const)
-        : isGovIdVerified
-          ? ("available" as const)
-          : ("locked" as const),
+      description: isOwnershipVerified
+        ? "Verified by the RoomBazar team."
+        : "Our team checks a utility bill, tax receipt or agreement matching the listing address.",
+      state: isOwnershipVerified ? ("done" as const) : ("available" as const),
       unlocks: "Ownership verified badge, the strongest signal on a listing",
     },
   ];
@@ -66,9 +59,12 @@ export default async function Page() {
           Verification
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Optional, but verified listers get noticeably more enquiries.
+          The RoomBazar team verifies every account by hand. Each verification adds 25% to
+          your profile, and verified listers get noticeably more enquiries.
         </p>
       </header>
+
+      <ProfileCompletion className="mt-6" {...completion} />
 
       <ul className="mt-6 space-y-3">
         {tiers.map((tier) => (
@@ -87,12 +83,8 @@ export default async function Page() {
 
               {tier.state === "done" ? (
                 <Badge tone="success">Verified</Badge>
-              ) : tier.state === "locked" ? (
-                <Badge tone="neutral">Needs ID first</Badge>
               ) : (
-                <Button size="sm" variant="secondary">
-                  Verify
-                </Button>
+                <Badge tone="warning">Pending team review</Badge>
               )}
             </div>
           </li>

@@ -27,6 +27,7 @@ import { assertTransition, expiryFrom } from "./listinglifecycle";
 import { computeRankScore } from "./ranking";
 import type { CreateListingDto, UpdateListingDto } from "./dto/createlisting.dto";
 import { presentDetail } from "./listings.presenter";
+import { AdminAlertsService } from "src/modules/adminalerts/adminalerts.service";
 
 @Injectable()
 export class ListingsService {
@@ -34,6 +35,7 @@ export class ListingsService {
     @Inject(LISTINGS_REPOSITORY) private readonly listings: ListingsRepository,
     @Inject(GEOGRAPHY_REPOSITORY) private readonly geography: GeographyRepository,
     @Inject(USERS_REPOSITORY) private readonly users: UsersRepository,
+    private readonly alerts: AdminAlertsService,
   ) {}
 
   async getBySlug(slug: string): Promise<Listing> {
@@ -181,7 +183,15 @@ export class ListingsService {
 
     listing.rankScore = computeRankScore(listing, owner.trustLevel, now);
 
-    return this.listings.create(listing);
+    const created = await this.listings.create(listing);
+    this.alerts.notify({
+      kind: "listingsubmitted",
+      owner,
+      listingId: created.id,
+      title: created.title,
+    });
+
+    return created;
   }
 
   private async presentListings(listings: Listing[]) {
@@ -306,8 +316,11 @@ export class ListingsService {
   }
 
   async recordView(id: string, viewer: User | null): Promise<void> {
+    // The id comes straight from a public request; ignore anything malformed.
+    if (!/^[a-f0-9]{24}$/i.test(id)) return;
+
     const listing = await this.listings.findById(id);
-    if (!listing) return;
+    if (!listing || listing.deletedAt || listing.status !== "active") return;
 
     if (viewer && viewer.id === listing.ownerId) return;
 
