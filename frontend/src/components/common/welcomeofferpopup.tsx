@@ -70,6 +70,7 @@ export function WelcomeOfferPopup() {
   return (
     <div
       role="dialog"
+      aria-label="RoomBazar welcome offer"
       aria-modal="true"
       className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-300"
       onClick={(e) => {
@@ -143,9 +144,9 @@ export function WelcomeOfferPopup() {
                 ₹0
               </div>
               <div className="min-w-0 flex-1">
-                <h4 className="text-sm font-bold text-ink">
+                <h3 className="text-sm font-bold text-ink">
                   Zero Broker Fee & Zero Commission
-                </h4>
+                </h3>
                 <p className="text-xs text-ink-muted leading-relaxed">
                   Save thousands on broker fees. Search, compare, and rent rooms completely free of cost.
                 </p>
@@ -158,9 +159,9 @@ export function WelcomeOfferPopup() {
                 💬
               </div>
               <div className="min-w-0 flex-1">
-                <h4 className="text-sm font-bold text-ink">
+                <h3 className="text-sm font-bold text-ink">
                   Direct Owner Chat & Direct Calls
-                </h4>
+                </h3>
                 <p className="text-xs text-ink-muted leading-relaxed">
                   Connect straight with verified property hosts and current tenants without middlemen.
                 </p>
@@ -173,9 +174,9 @@ export function WelcomeOfferPopup() {
                 🛡️
               </div>
               <div className="min-w-0 flex-1">
-                <h4 className="text-sm font-bold text-ink">
+                <h3 className="text-sm font-bold text-ink">
                   Verified Rooms & Safe Direct Pay
-                </h4>
+                </h3>
                 <p className="text-xs text-ink-muted leading-relaxed">
                   Visit rooms in person before paying. No advance fees or fake intermediaries.
                 </p>

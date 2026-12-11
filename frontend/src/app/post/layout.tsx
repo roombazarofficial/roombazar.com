@@ -38,7 +38,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="flex-1 pb-16">{children}</main>
+      <main id="main" tabIndex={-1} className="flex-1 pb-16 outline-none">{children}</main>
     </div>
   );
 }

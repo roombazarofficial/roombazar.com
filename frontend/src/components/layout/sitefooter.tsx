@@ -19,6 +19,7 @@ const exploreSection: FooterSection = {
     { label: "Host a room (0% fee)", href: routes.post },
     { label: "Safety guidelines", href: routes.safety },
     { label: "Help & FAQs", href: routes.help },
+    { label: "Blog & renting guides", href: routes.blog },
   ],
 };
 

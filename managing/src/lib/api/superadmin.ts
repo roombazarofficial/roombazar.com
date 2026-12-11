@@ -637,3 +637,112 @@ export const setUserVerification = (
     method: "POST",
     body: JSON.stringify({ kind, verified, note }),
   });
+
+// ─── Blog ───────────────────────────────────────────────────────────────────
+
+export type BlogPostStatus = "draft" | "published";
+
+export interface AdminBlogPostSummary {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  coverImageUrl: string | null;
+  tags: string[];
+  authorName: string;
+  status: BlogPostStatus;
+  /** Published and its publish time has passed. */
+  live: boolean;
+  publishedAt: string | null;
+  updatedAt: string;
+  readingMinutes: number;
+}
+
+export interface BlogPostInput {
+  slug: string;
+  title: string;
+  excerpt: string;
+  content: string;
+  coverImageUrl: string | null;
+  coverImageAlt: string | null;
+  tags: string[];
+  metaTitle: string | null;
+  metaDescription: string | null;
+  status: BlogPostStatus;
+  publishedAt: string | null;
+}
+
+export interface AdminBlogPost extends BlogPostInput {
+  id: string;
+  authorName: string;
+  live: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const listBlogPosts = () =>
+  request<{ items: AdminBlogPostSummary[] }>("/blog/posts");
+
+export const getBlogPost = (id: string) => request<AdminBlogPost>(`/blog/posts/${id}`);
+
+export const createBlogPost = (input: BlogPostInput) =>
+  request<AdminBlogPost>("/blog/posts", { method: "POST", body: JSON.stringify(input) });
+
+export const updateBlogPost = (id: string, input: BlogPostInput) =>
+  request<AdminBlogPost>(`/blog/posts/${id}`, { method: "PUT", body: JSON.stringify(input) });
+
+export const deleteBlogPost = (id: string) =>
+  request<void>(`/blog/posts/${id}`, { method: "DELETE" });
+
+/**
+ * Uploads an image for an article straight to Cloudinary, using the same
+ * signed-upload endpoint as listing photos. Returns the https URL.
+ */
+export async function uploadBlogImage(file: File): Promise<string> {
+  const signResponse = await fetch(`${base}/api/uploads/signature`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: "image" }),
+  });
+  const sign = (await signResponse.json().catch(() => null)) as
+    | {
+        cloudName: string;
+        apiKey: string;
+        timestamp: number;
+        signature: string;
+        folder: string;
+        assetId: string;
+        uploadUrl: string;
+        maxBytes: number;
+        message?: string;
+      }
+    | null;
+
+  if (!signResponse.ok || !sign) {
+    throw new SuperAdminError(sign?.message ?? "Could not start the upload.", signResponse.status);
+  }
+  if (file.size > sign.maxBytes) {
+    throw new SuperAdminError("That image is too large (max 12 MB).", 400);
+  }
+
+  const form = new FormData();
+  form.append("file", file);
+  form.append("api_key", sign.apiKey);
+  form.append("timestamp", String(sign.timestamp));
+  form.append("signature", sign.signature);
+  form.append("folder", sign.folder);
+  form.append("public_id", sign.assetId);
+  form.append("allowed_formats", "jpg,jpeg,png,webp,heic");
+  form.append("invalidate", "true");
+
+  const upload = await fetch(sign.uploadUrl, { method: "POST", body: form });
+  const result = (await upload.json().catch(() => null)) as
+    | { secure_url?: string; error?: { message?: string } }
+    | null;
+
+  if (!upload.ok || !result?.secure_url) {
+    throw new SuperAdminError(result?.error?.message ?? "The upload failed.", upload.status);
+  }
+  return result.secure_url;
+}

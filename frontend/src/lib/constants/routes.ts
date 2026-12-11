@@ -43,6 +43,8 @@ export const routes = {
   contact: "/contact",
   help: "/help",
   safety: "/safety",
+  blog: "/blog",
+  blogPost: (slug: string) => `/blog/${slug}`,
   terms: "/terms",
   privacy: "/privacy",
 } as const;

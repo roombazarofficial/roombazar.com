@@ -38,6 +38,7 @@ export function Drawer({
   return (
     <dialog
       ref={ref}
+      aria-label={title}
       onClose={onClose}
       onClick={(event) => {
         if (event.target === ref.current) onClose();

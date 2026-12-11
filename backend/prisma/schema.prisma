@@ -1484,3 +1484,44 @@ model SupportTicketMessage {
   @@index([ticketId, createdAt])
   @@map("support_ticket_messages")
 }
+
+// ─── Blog ───────────────────────────────────────────────────────────────────
+
+enum BlogPostStatus {
+  draft
+  published
+}
+
+/// An article on www.roombazar.com/blog, written in the admin console.
+/// A published post with a future publishedAt is scheduled: it stays hidden
+/// from the public site until that time.
+model BlogPost {
+  id   String @id @default(auto()) @map("_id") @db.ObjectId
+  slug String @unique
+
+  title   String
+  /// One or two sentences shown on the blog index and used as the fallback
+  /// meta description.
+  excerpt String
+  /// Markdown. Named `content`, not `body`: the API serializer strips `body`.
+  content String
+
+  coverImageUrl String? @map("cover_image_url")
+  coverImageAlt String? @map("cover_image_alt")
+  tags          String[]
+
+  metaTitle       String? @map("meta_title")
+  metaDescription String? @map("meta_description")
+
+  authorName String @map("author_name")
+  authorId   String @map("author_id") @db.ObjectId
+
+  status      BlogPostStatus @default(draft)
+  publishedAt DateTime?      @map("published_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, publishedAt])
+  @@map("blog_posts")
+}

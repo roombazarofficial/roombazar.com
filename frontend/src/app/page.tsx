@@ -10,12 +10,15 @@ import { CTABanner } from "@/components/home/ctabanner";
 import { RecentlyViewedSection } from "@/components/home/recentlyviewedsection";
 import { getRecentListings } from "@/lib/api/listings";
 import { getCities } from "@/lib/api/geography";
+import { getBlogPosts } from "@/lib/api/blog";
+import { BlogCard } from "@/components/blog/blogcard";
 import { routes } from "@/lib/constants/routes";
 
 export default async function Page() {
-  const [cities, recent] = await Promise.all([
+  const [cities, recent, blog] = await Promise.all([
     getCities(),
     getRecentListings(8),
+    getBlogPosts({ limit: 3 }),
   ]);
   const popularLocations = Array.from(
     new Map(
@@ -38,7 +41,7 @@ export default async function Page() {
         {/* Banner photo background */}
         <div className="absolute inset-0 -z-10">
           <Image
-            src="/images/hero/rbbanner.png"
+            src="/images/hero/rbbanner.webp"
             alt=""
             fill
             priority
@@ -158,6 +161,33 @@ export default async function Page() {
 
       {/* ===== TRUST STRIP ===== */}
       <TrustStrip />
+
+      {/* ===== LATEST FROM THE BLOG ===== */}
+      {blog.items.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 py-12">
+          <div className="mb-6 flex items-end justify-between">
+            <div>
+              <p className="text-2xs font-bold uppercase tracking-widest text-brand-600">
+                Renting guides
+              </p>
+              <h2 className="mt-1 text-lg font-bold tracking-tight text-ink sm:text-xl">
+                Latest from the blog
+              </h2>
+            </div>
+            <Link
+              href={routes.blog}
+              className="text-xs font-semibold text-brand-600 transition-colors hover:text-brand-700 sm:text-sm"
+            >
+              All articles →
+            </Link>
+          </div>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {blog.items.map((post) => (
+              <BlogCard key={post.id} post={post} headingLevel={3} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ===== HOST CTA BANNER ===== */}
       <CTABanner />

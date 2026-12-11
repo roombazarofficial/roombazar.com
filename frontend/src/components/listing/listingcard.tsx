@@ -13,6 +13,7 @@ import { routes } from "@/lib/constants/routes";
 import { useAuthUi } from "@/store/authuistore";
 import { startConversation } from "@/lib/api/conversations.client";
 import { cn } from "@/lib/utils/classnames";
+import { cloudinaryUrl, cloudinarySrcSet } from "@/lib/utils/image";
 import type { ListingSummary } from "@/types/listing";
 
 const QUICK_PROMPTS = [
@@ -131,9 +132,12 @@ export function ListingCard({
           {listing.coverPhoto ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={listing.coverPhoto.url}
+              src={cloudinaryUrl(listing.coverPhoto.url, 640)}
+              srcSet={cloudinarySrcSet(listing.coverPhoto.url, [320, 480, 640, 960])}
+              sizes="(min-width: 1280px) 300px, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
               alt={listing.title}
               loading={priority ? "eager" : "lazy"}
+              decoding="async"
               width={listing.coverPhoto.width}
               height={listing.coverPhoto.height}
               className="size-full object-cover transition-transform duration-400 group-hover:scale-105"
@@ -464,7 +468,7 @@ export function ListingCard({
             {listing.coverPhoto ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={listing.coverPhoto.url}
+                src={cloudinaryUrl(listing.coverPhoto.url, 160)}
                 alt={listing.title}
                 className="size-14 rounded-lg object-cover"
               />
@@ -477,9 +481,9 @@ export function ListingCard({
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <h4 className="truncate text-sm font-semibold text-ink">
+              <h3 className="truncate text-sm font-semibold text-ink">
                 {listing.title}
-              </h4>
+              </h3>
               <p className="text-sm font-bold text-brand-600">
                 {formatRupees(listing.rentPaise || 0)} /month
               </p>

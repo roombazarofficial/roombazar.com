@@ -4,6 +4,7 @@ import { buttonStyles } from "@/components/ui/button";
 import { MarkAsTakenButton } from "@/components/listing/markastakenbutton";
 import { formatRupees } from "@/lib/format/rupees";
 import { routes } from "@/lib/constants/routes";
+import { cloudinaryUrl } from "@/lib/utils/image";
 import type { Listing } from "@/types/listing";
 
 export function OwnerListingCard({ listing }: { listing: Listing }) {
@@ -41,7 +42,7 @@ export function OwnerListingCard({ listing }: { listing: Listing }) {
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={coverPhoto.url}
+              src={cloudinaryUrl(coverPhoto.url, 240)}
               alt={listing.title}
               className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
             />

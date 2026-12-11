@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { siteUrl } from "@/lib/seo/site";
 import { getSitemapEntries, type SitemapEntry } from "@/lib/api/listings";
+import { getBlogFeed } from "@/lib/api/blog";
 
 /**
  * Last real edit to the static content pages (/about, /help, /terms, ...).
@@ -30,6 +31,9 @@ const CONTENT_PAGES_UPDATED = new Date("2026-09-10T00:00:00Z");
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // The blog feed never throws: an unreachable API just leaves posts out.
+  const blogPostsPromise = getBlogFeed();
+
   let entries: SitemapEntry[];
   try {
     entries = await getSitemapEntries();
@@ -100,5 +104,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${siteUrl}/privacy`, changeFrequency: "yearly", priority: 0.2, lastModified: CONTENT_PAGES_UPDATED },
   ];
 
-  return [...staticRoutes, ...cityRoutes, ...localityRoutes, ...listingRoutes];
+  const blogPosts = await blogPostsPromise;
+  const blogRoutes: MetadataRoute.Sitemap = blogPosts.map((post) => ({
+    url: `${siteUrl}/blog/${post.slug}`,
+    lastModified: new Date(
+      Math.max(new Date(post.publishedAt).getTime(), new Date(post.updatedAt).getTime()),
+    ),
+    changeFrequency: "monthly",
+    priority: 0.6,
+  }));
+  const newestPost = blogPosts[0] ? new Date(blogPosts[0].publishedAt) : CONTENT_PAGES_UPDATED;
+  staticRoutes.push({
+    url: `${siteUrl}/blog`,
+    changeFrequency: "daily",
+    priority: 0.7,
+    lastModified: newestPost,
+  });
+
+  return [...staticRoutes, ...cityRoutes, ...localityRoutes, ...listingRoutes, ...blogRoutes];
 }

@@ -48,6 +48,7 @@ export default function robots(): MetadataRoute.Robots {
           "/contact",
           "/terms",
           "/privacy",
+          "/blog",
           "/llms.txt",
           "/sitemap.xml",
         ],

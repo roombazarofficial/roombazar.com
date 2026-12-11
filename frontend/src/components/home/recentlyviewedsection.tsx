@@ -5,6 +5,7 @@ import Link from "next/link";
 import { readRecentlyViewed, type RecentlyViewedEntry } from "@/lib/recentlyviewed";
 import { formatRupees } from "@/lib/format/rupees";
 import { routes } from "@/lib/constants/routes";
+import { cloudinaryUrl } from "@/lib/utils/image";
 
 /**
  * Real per-browser history only — renders nothing when there isn't any,
@@ -41,7 +42,7 @@ export function RecentlyViewedSection() {
               {entry.coverPhotoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={entry.coverPhotoUrl}
+                  src={cloudinaryUrl(entry.coverPhotoUrl, 480)}
                   alt={entry.title}
                   loading="lazy"
                   className="size-full object-cover transition-transform duration-300 group-hover:scale-105"

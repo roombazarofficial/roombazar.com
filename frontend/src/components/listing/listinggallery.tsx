@@ -1,4 +1,5 @@
 import type { Photo } from "@/types/photo";
+import { cloudinaryUrl, cloudinarySrcSet } from "@/lib/utils/image";
 
 export function ListingGallery({
   photos,
@@ -22,7 +23,9 @@ export function ListingGallery({
       {cover && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={cover.url}
+          src={cloudinaryUrl(cover.url, 1200)}
+          srcSet={cloudinarySrcSet(cover.url, [640, 960, 1200, 1600])}
+          sizes="(min-width: 640px) 66vw, 100vw"
           alt={`${title} - Main photo`}
           width={cover.width}
           height={cover.height}
@@ -37,7 +40,7 @@ export function ListingGallery({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               key={photo.id}
-              src={photo.url}
+              src={cloudinaryUrl(photo.url, 600)}
               alt={`${title} - Room view ${idx + 2}`}
               width={photo.width}
               height={photo.height}

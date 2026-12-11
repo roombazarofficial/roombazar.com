@@ -270,6 +270,50 @@ export function BreadcrumbStructuredData({
   return <JsonLd data={data} />;
 }
 
+/** BlogPosting for an article page. Google uses it for article rich results. */
+export function BlogPostingStructuredData({
+  post,
+}: {
+  post: {
+    slug: string;
+    title: string;
+    excerpt: string;
+    coverImageUrl: string | null;
+    tags: string[];
+    authorName: string;
+    publishedAt: string;
+    updatedAt: string;
+    content: string;
+  };
+}) {
+  const url = `${siteUrl}/blog/${post.slug}`;
+  const data = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    mainEntityOfPage: { "@type": "WebPage", "@id": url },
+    url,
+    headline: post.title,
+    description: post.excerpt,
+    image: post.coverImageUrl ? [post.coverImageUrl] : [`${siteUrl}/opengraph-image`],
+    datePublished: post.publishedAt,
+    // An edit made before the scheduled publish time is not a "modification".
+    dateModified:
+      new Date(post.updatedAt) > new Date(post.publishedAt) ? post.updatedAt : post.publishedAt,
+    author: { "@type": "Person", name: post.authorName },
+    publisher: {
+      "@type": "Organization",
+      name: "RoomBazar",
+      url: siteUrl,
+      logo: { "@type": "ImageObject", url: `${siteUrl}/icon.png` },
+    },
+    keywords: post.tags.length ? post.tags.join(", ") : undefined,
+    wordCount: post.content.split(/\s+/).filter(Boolean).length,
+    inLanguage: "en-IN",
+  };
+
+  return <JsonLd data={data} />;
+}
+
 function JsonLd({ data }: { data: unknown }) {
   return (
     <script

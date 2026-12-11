@@ -12,7 +12,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
       <div className="mx-auto flex w-full max-w-7xl flex-1 gap-8 px-4 py-8">
         <DashboardSidebar />
-        <main className="min-w-0 flex-1 pb-20 md:pb-0">{children}</main>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-20 outline-none md:pb-0">{children}</main>
       </div>
 
       <DashboardMobileNav />

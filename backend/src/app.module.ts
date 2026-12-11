@@ -27,6 +27,7 @@ import { NotificationsModule } from "./modules/notifications/notifications.modul
 import { AdminAlertsModule } from "./modules/adminalerts/adminalerts.module";
 import { SupportModule } from "./modules/support/support.module";
 import { ReviewsModule } from "./modules/reviews/reviews.module";
+import { BlogModule } from "./modules/blog/blog.module";
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { ReviewsModule } from "./modules/reviews/reviews.module";
     AdminAlertsModule,
     SupportModule,
     ReviewsModule,
+    BlogModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

@@ -28,6 +28,13 @@ const groups = [
     ],
   },
   {
+    heading: "Content",
+    items: [
+      { href: "/blog", label: "Blog posts" },
+      { href: "/blog/new", label: "Write an article" },
+    ],
+  },
+  {
     heading: "Messaging",
     items: [
       { href: "/notifications", label: "Send notification" },
