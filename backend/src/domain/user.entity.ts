@@ -1,5 +1,13 @@
 export type TrustLevel = "new" | "verified" | "trusted" | "restricted";
-export type UserRole = "user" | "moderator" | "admin" | "superadmin";
+export type UserRole =
+  | "user"
+  | "moderator"
+  | "admin"
+  | "superadmin"
+  /** Restaurant field agent: the lead app only, their own leads only. */
+  | "agent"
+  /** Runs the restaurant sales team: every lead, and the agent accounts. */
+  | "leadadmin";
 export type VerificationKind = "phone" | "email" | "governmentid" | "ownership";
 
 export interface User {

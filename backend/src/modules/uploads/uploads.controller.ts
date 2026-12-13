@@ -12,6 +12,10 @@ import {
 } from "src/common/errors/domain.errors";
 import { policyFor } from "src/common/trustlevels";
 import type { User } from "src/domain/user.entity";
+import {
+  readCloudinaryCredentials,
+  type CloudinaryCredentials,
+} from "./cloudinarycredentials";
 
 const signSchema = z.object({
   kind: z.enum(["image", "video"]).default("image"),
@@ -125,41 +129,5 @@ export class UploadsController {
       maxBytes: limits.maxBytes,
       uploadUrl: `https://api.cloudinary.com/v1_1/${cloudName}/${dto.kind}/upload`,
     };
-  }
-}
-
-interface CloudinaryCredentials {
-  cloudName: string;
-  apiKey: string;
-  apiSecret: string;
-}
-
-function readCloudinaryCredentials(
-  config: ConfigService,
-): CloudinaryCredentials | null {
-  const cloudName = config.get<string>("CLOUDINARY_CLOUD_NAME")?.trim();
-  const apiKey = config.get<string>("CLOUDINARY_API_KEY")?.trim();
-  const apiSecret = config.get<string>("CLOUDINARY_API_SECRET")?.trim();
-
-  if (cloudName && apiKey && apiSecret) {
-    return { cloudName, apiKey, apiSecret };
-  }
-
-  const rawUrl = config.get<string>("CLOUDINARY_URL")?.trim();
-  if (!rawUrl) return null;
-
-  try {
-    const url = new URL(rawUrl);
-    if (url.protocol !== "cloudinary:" || !url.username || !url.password || !url.hostname) {
-      return null;
-    }
-
-    return {
-      cloudName: decodeURIComponent(url.hostname),
-      apiKey: decodeURIComponent(url.username),
-      apiSecret: decodeURIComponent(url.password),
-    };
-  } catch {
-    return null;
   }
 }

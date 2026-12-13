@@ -30,6 +30,12 @@ enum PlatformRole {
   moderator
   admin
   superadmin
+  /// Field sales agent. Signs in to the lead app (lead/) to record restaurant
+  /// visits; sees only their own leads. Created by a lead admin, never by sign-up.
+  agent
+  /// Runs the restaurant sales team in the lead app: every lead, and the agent
+  /// accounts. Created by a super admin from the management console.
+  leadadmin
 }
 
 /// Drives rate limits, ranking weight and whether listings skip pre-moderation.
@@ -1524,4 +1530,171 @@ model BlogPost {
 
   @@index([status, publishedAt])
   @@map("blog_posts")
+}
+
+// ─── Restaurant leads (field sales) ─────────────────────────────────────────
+//
+// Unrelated to `Lead` above, which is a pipeline view over a room
+// conversation. These are restaurants a field agent walks into, pitches to the
+// owner, and records as interested or not. Used by the lead app (lead/).
+
+enum RestaurantLeadStatus {
+  /// Not visited yet, or visited and the owner has not decided.
+  pending
+  interested
+  notinterested
+  /// The owner agreed and the work has started. Work updates (how far along,
+  /// deposits taken) are recorded against the lead from here.
+  open
+  /// The work is finished.
+  closed
+}
+
+enum RestaurantType {
+  dinein
+  cafe
+  quickservice
+  cloudkitchen
+  bakery
+  dhaba
+  bar
+  sweetshop
+  other
+}
+
+enum RestaurantLeadActivityKind {
+  visit
+  call
+  note
+  /// A work update on an open lead: percent done and any deposit taken.
+  progress
+}
+
+enum LeadPaymentMethod {
+  cash
+  card
+  upi
+}
+
+enum LeadDocumentKind {
+  fssai
+  gst
+  tradelicence
+  menu
+  agreement
+  idproof
+  bankdetails
+  other
+}
+
+/// A file attached to a lead: a licence, the menu, a signed agreement.
+/// Embedded in the lead because documents are edited with it, like photos.
+type LeadDocument {
+  kind         LeadDocumentKind
+  /// Cloudinary URL under roombazar/lead-documents/.
+  url          String
+  /// What the uploader called it; the file's own name unless they changed it.
+  name         String
+  uploadedById String           @map("uploaded_by_id")
+  uploadedAt   DateTime         @map("uploaded_at")
+}
+
+/// A restaurant an agent is working. Ids are plain ObjectIds rather than
+/// relations, as with SupportTicket, so User needs no back-references.
+model RestaurantLead {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+
+  /// The agent who owns this lead. Agents see only their own.
+  agentId     String @map("agent_id") @db.ObjectId
+  createdById String @map("created_by_id") @db.ObjectId
+
+  /// The only required detail. An agent often learns the rest over several
+  /// visits, and a form that demands everything up front gets skipped.
+  restaurantName  String          @map("restaurant_name")
+  ownerName       String?         @map("owner_name")
+  /// Named contactPhone, not phone: the API serializer drops any `phone` key.
+  contactPhone    String?         @map("contact_phone")
+  altPhone        String?         @map("alt_phone")
+  email           String?
+  restaurantType  RestaurantType? @map("restaurant_type")
+  cuisine         String?
+  seatingCapacity Int?            @map("seating_capacity")
+
+  /// Cloudinary URLs under roombazar/leads/, uploaded straight from the agent's
+  /// phone: storefront, menu, signage.
+  photoUrls String[] @default([]) @map("photo_urls")
+
+  /// Licences, menu, agreement: PDFs or photos.
+  documents LeadDocument[]
+
+  address   String?
+  area      String?
+  city      String?
+  pincode   String?
+  /// Captured from the agent's phone at the visit, if they allow it.
+  latitude  Float?
+  longitude Float?
+
+  status              RestaurantLeadStatus @default(pending)
+  notInterestedReason String?              @map("not_interested_reason")
+  nextFollowUpAt      DateTime?            @map("next_follow_up_at")
+  notes               String?
+
+  /// Percent of the work done (0-100), from the latest work update. Optional
+  /// only so leads saved before work updates existed still read.
+  workProgress Int? @default(0) @map("work_progress")
+  /// Deposits taken so far, in whole rupees: the sum of the work updates.
+  depositTotal Int? @default(0) @map("deposit_total")
+
+  lastActivityAt DateTime  @default(now()) @map("last_activity_at")
+  /// When the work started (status first set to open) and when it finished.
+  openedAt       DateTime? @map("opened_at")
+  closedAt       DateTime? @map("closed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  activities RestaurantLeadActivity[]
+
+  @@index([agentId, status])
+  @@index([agentId, lastActivityAt])
+  @@index([agentId, createdAt])
+  @@index([createdAt])
+  @@index([status, lastActivityAt])
+  @@index([contactPhone])
+  @@index([nextFollowUpAt])
+  @@map("restaurant_leads")
+}
+
+/// One visit, call, note or work update on a lead. Append-only: the history
+/// of what the owner said, and of the money taken, is the point of the record.
+model RestaurantLeadActivity {
+  id      String @id @default(auto()) @map("_id") @db.ObjectId
+  leadId  String @map("lead_id") @db.ObjectId
+  agentId String @map("agent_id") @db.ObjectId
+
+  kind    RestaurantLeadActivityKind
+  /// The lead's status after this activity.
+  outcome RestaurantLeadStatus
+  note    String
+
+  latitude  Float?
+  longitude Float?
+
+  /// Work updates only: percent done after this update, and any deposit taken,
+  /// in whole rupees. A card or UPI deposit carries its receipt.
+  progress      Int?
+  depositAmount Int?               @map("deposit_amount")
+  paymentMethod LeadPaymentMethod? @map("payment_method")
+  /// Cloudinary URL under roombazar/lead-receipts/.
+  receiptUrl    String?            @map("receipt_url")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  lead RestaurantLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, createdAt])
+  @@index([agentId, createdAt])
+  @@index([kind, createdAt])
+  @@index([createdAt])
+  @@map("restaurant_lead_activities")
 }

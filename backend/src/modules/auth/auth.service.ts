@@ -157,7 +157,11 @@ export class AuthService {
     }
 
     const session = await this.openSession(user.id, context);
-    this.alerts.notify({ kind: "login", user, ...context });
+    // The restaurant sales team signs in every working day; alerting the super
+    // admins on each of those would bury the alerts that matter.
+    if (user.role !== "agent" && user.role !== "leadadmin") {
+      this.alerts.notify({ kind: "login", user, ...context });
+    }
 
     return { user, ...session };
   }

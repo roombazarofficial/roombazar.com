@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonStyles } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,15 @@ const roles = [
   { value: "moderator", label: "Moderator" },
   { value: "admin", label: "Admin" },
   { value: "superadmin", label: "Super admin" },
+];
+
+/**
+ * Filter only. Lead team accounts are created on their own pages (lead admins
+ * here, field agents by a lead admin in the lead app), never by a role change.
+ */
+const leadRoles = [
+  { value: "leadadmin", label: "Lead admin" },
+  { value: "agent", label: "Field agent" },
 ];
 
 const trustLevels = [
@@ -100,7 +109,7 @@ export function UsersTable({ initialRole = "" }: { initialRole?: string }) {
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Select
           label="Role"
-          options={[{ value: "", label: "All roles" }, ...roles]}
+          options={[{ value: "", label: "All roles" }, ...roles, ...leadRoles]}
           value={role}
           onChange={(event) => setRole(event.target.value)}
           className="w-48"
@@ -179,17 +188,26 @@ export function UsersTable({ initialRole = "" }: { initialRole?: string }) {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          setDialog({ kind: "role", user });
-                          setValue(user.role);
-                          setReason("");
-                        }}
-                      >
-                        Role
-                      </Button>
+                      {user.role === "leadadmin" ? (
+                        <Link
+                          href="/lead-admins"
+                          className={buttonStyles({ variant: "ghost", size: "sm" })}
+                        >
+                          Lead admins
+                        </Link>
+                      ) : user.role === "agent" ? null : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setDialog({ kind: "role", user });
+                            setValue(user.role);
+                            setReason("");
+                          }}
+                        >
+                          Role
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         variant="ghost"

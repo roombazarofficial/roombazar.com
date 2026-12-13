@@ -28,6 +28,7 @@ import { AdminAlertsModule } from "./modules/adminalerts/adminalerts.module";
 import { SupportModule } from "./modules/support/support.module";
 import { ReviewsModule } from "./modules/reviews/reviews.module";
 import { BlogModule } from "./modules/blog/blog.module";
+import { RestaurantLeadsModule } from "./modules/restaurantleads/restaurantleads.module";
 
 @Module({
   imports: [
@@ -57,6 +58,7 @@ import { BlogModule } from "./modules/blog/blog.module";
     SupportModule,
     ReviewsModule,
     BlogModule,
+    RestaurantLeadsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
