@@ -39,6 +39,7 @@ export function LeadCard({ lead, showAgent }: { lead: Lead; showAgent?: boolean 
           </span>
           <span className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-ink-subtle">
             {lead.restaurantType && <span>{TYPE_LABEL[lead.restaurantType]}</span>}
+            {lead.plan && <span className="font-medium text-ink-muted">{lead.plan.name} plan</span>}
             {lead.status === "open" && <span className="font-medium text-ink-muted">Work {lead.workProgress}% done</span>}
             {followsUp && lead.nextFollowUpAt && (
               <span className={cn(overdue && "font-semibold text-danger")}>

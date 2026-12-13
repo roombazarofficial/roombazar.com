@@ -7,7 +7,14 @@ import type {
   RestaurantLeadActivity,
   RestaurantLeadActivityKind,
   RestaurantLeadStatus,
+  WonLeadFact,
 } from "src/domain/restaurantlead.entity";
+import type { LeadPlan } from "src/domain/leadplan.entity";
+import type {
+  LeadPlanPatch,
+  LeadPlansRepository,
+  NewLeadPlan,
+} from "src/persistence/ports/leadplans.repository";
 import {
   emptyStatusCounts,
   type AddRestaurantLeadActivityInput,
@@ -23,7 +30,8 @@ import type { UsersRepository } from "src/persistence/ports/users.repository";
 import type { AuthRepository } from "src/persistence/ports/auth.repository";
 import type { ReportsRepository } from "src/persistence/ports/reports.repository";
 import { RestaurantLeadsService } from "./restaurantleads.service";
-import { createLeadSchema, updateLeadSchema } from "./dto/restaurantleads.dto";
+import { LeadPlansService } from "./leadplans.service";
+import { createLeadSchema, updateLeadSchema, updatePlanSchema } from "./dto/restaurantleads.dto";
 
 /*
   The access rules and lead lifecycle, against in-memory repositories. The
@@ -145,6 +153,41 @@ class FakeLeads implements RestaurantLeadsRepository {
   async firstLeadAt() {
     return this.leads[0] ? new Date(this.leads[0].createdAt) : null;
   }
+  async wonLeadFacts(agentId?: string): Promise<WonLeadFact[]> {
+    return this.leads
+      .filter((lead) => (!agentId || lead.agentId === agentId) && ["open", "closed"].includes(lead.status))
+      .map((lead) => ({
+        agentId: lead.agentId,
+        status: lead.status,
+        plan: lead.plan,
+        openedAt: lead.openedAt ? new Date(lead.openedAt) : null,
+        closedAt: lead.closedAt ? new Date(lead.closedAt) : null,
+      }));
+  }
+}
+
+/** Deep copies in and out, as a database would: the defaults must never be mutated. */
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+class FakeLeadPlans implements LeadPlansRepository {
+  plans: LeadPlan[] = [];
+  creates = 0;
+
+  async list() {
+    return clone(this.plans);
+  }
+  async createIfMissing(plan: NewLeadPlan) {
+    this.creates += 1;
+    if (this.plans.some((row) => row.tier === plan.tier)) return;
+    const now = new Date().toISOString();
+    this.plans.push({ ...clone(plan), id: nextId(), createdAt: now, updatedAt: now });
+  }
+  async update(id: string, patch: LeadPlanPatch) {
+    const plan = this.plans.find((row) => row.id === id);
+    if (!plan) throw new Error("missing");
+    Object.assign(plan, clone(patch), { updatedAt: new Date().toISOString() });
+    return clone(plan);
+  }
 }
 
 function person(role: User["role"], name: string, overrides: Partial<User> = {}): User {
@@ -240,9 +283,11 @@ function setup() {
     CLOUDINARY_API_KEY: "key",
     CLOUDINARY_API_SECRET: "secret",
   });
-  const service = new RestaurantLeadsService(leads, users, auth, reports, config);
+  const planStore = new FakeLeadPlans();
+  const plans = new LeadPlansService(planStore, users);
+  const service = new RestaurantLeadsService(leads, users, auth, reports, config, plans);
 
-  return { service, leads, users, superadmin, leadAdmin, asha, ravi, idle, revoked, audits };
+  return { service, plans, planStore, leads, users, superadmin, leadAdmin, asha, ravi, idle, revoked, audits };
 }
 
 const newLead = (body: Record<string, unknown>) => createLeadSchema.parse(body);
@@ -266,6 +311,7 @@ describe("RestaurantLeadsService", () => {
         status: "pending",
         workProgress: 0,
         depositTotal: 0,
+        plan: null,
       });
     });
 
@@ -551,6 +597,136 @@ describe("RestaurantLeadsService", () => {
       const { lead: done } = await service.addProgress(asha, lead.id, { progress: 100, close: true });
       expect(done).toMatchObject({ status: "closed", workProgress: 100 });
       expect(done.closedAt).not.toBeNull();
+    });
+  });
+
+  describe("plans", () => {
+    /** The edit form sends the whole plan; this is Gold as it is, with changes. */
+    async function goldWith(plans: LeadPlansService, changes: Record<string, unknown>) {
+      const gold = await plans.find("gold");
+      return updatePlanSchema.parse({
+        name: gold.name,
+        tagline: gold.tagline,
+        badge: gold.badge,
+        price: gold.price,
+        advancePercent: gold.advancePercent,
+        commissionPercent: gold.commissionPercent,
+        commissionBonus: gold.commissionBonus,
+        features: gold.features,
+        ...changes,
+      });
+    }
+
+    it("start as Silver, Gold and Platinum, created once on first read", async () => {
+      const { plans, planStore } = setup();
+
+      const first = await plans.list();
+      await plans.list();
+
+      expect(first.map((plan) => [plan.name, plan.price])).toEqual([
+        ["Silver", 30_000],
+        ["Gold", 40_000],
+        ["Platinum", 50_000],
+      ]);
+      expect(first.every((plan) => plan.advancePercent === 50)).toBe(true);
+      expect(planStore.plans).toHaveLength(3);
+      expect(planStore.creates).toBe(3);
+    });
+
+    it("are edited by a lead admin, and say who edited them", async () => {
+      const { plans, leadAdmin } = setup();
+
+      const updated = await plans.update(
+        leadAdmin,
+        "gold",
+        await goldWith(plans, { price: 45_000, features: { website: ["Custom design", "  ", ""], seo: [], marketing: [], deployment: [], management: [] } }),
+      );
+
+      expect(updated).toMatchObject({ price: 45_000, updatedById: leadAdmin.id, updatedByName: "Lead Admin" });
+      // Blank lines are dropped; an empty section stays empty.
+      expect(updated.features.website).toEqual(["Custom design"]);
+      expect(updated.features.seo).toEqual([]);
+      await expect(plans.update(leadAdmin, "diamond", await goldWith(plans, {}))).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("refuse a commission bigger than the price, and endless lists", async () => {
+      const { plans } = setup();
+      const gold = await goldWith(plans, {});
+
+      expect(() => updatePlanSchema.parse({ ...gold, price: 4_000, commissionBonus: 5_000 })).toThrow(
+        "The commission cannot be more than the price",
+      );
+      const many = Array.from({ length: 26 }, (_, n) => `Line ${n + 1}`);
+      const tooMany = updatePlanSchema.safeParse({
+        ...gold,
+        features: { website: many, seo: [], marketing: [], deployment: [], management: [] },
+      });
+      expect(tooMany.success).toBe(false);
+    });
+
+    it("keep a lead on the terms it was sold on when the plan is edited", async () => {
+      const { service, plans, asha, leadAdmin } = setup();
+      const sold = await service.create(asha, newLead({ restaurantName: "Early", planTier: "gold" }));
+      expect(sold.plan).toMatchObject({ tier: "gold", price: 40_000, commissionPercent: 10, commissionBonus: 5_000 });
+
+      await plans.update(leadAdmin, "gold", await goldWith(plans, { price: 45_000 }));
+
+      // Saving the edit form again sends the same plan: the old terms stay.
+      const resaved = await service.update(asha, sold.id, updateLeadSchema.parse({ planTier: "gold", notes: "Menu received" }));
+      expect(resaved.plan?.price).toBe(40_000);
+      const later = await service.create(asha, newLead({ restaurantName: "Later", planTier: "gold" }));
+      expect(later.plan?.price).toBe(45_000);
+    });
+
+    it("can be picked by the agent until the work starts, then only a lead admin changes it", async () => {
+      const { service, leads, asha, leadAdmin } = setup();
+      const lead = await service.create(asha, newLead({ restaurantName: "Deal" }));
+
+      await service.update(asha, lead.id, updateLeadSchema.parse({ planTier: "silver" }));
+      await service.update(asha, lead.id, updateLeadSchema.parse({ planTier: "gold", status: "open" }));
+
+      await expect(
+        service.update(asha, lead.id, updateLeadSchema.parse({ planTier: "platinum" })),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(service.update(asha, lead.id, updateLeadSchema.parse({ planTier: "" }))).rejects.toMatchObject({
+        status: 403,
+      });
+
+      const fixed = await service.update(leadAdmin, lead.id, updateLeadSchema.parse({ planTier: "platinum" }));
+      expect(fixed.plan?.tier).toBe("platinum");
+      expect(leads.activities.map((activity) => activity.note)).toEqual([
+        "Plan set to Silver, ₹30,000.",
+        "Status changed from Pending to Open.",
+        "Plan changed from Silver to Gold, ₹40,000.",
+        "Plan changed from Gold to Platinum, ₹50,000.",
+      ]);
+    });
+
+    it("can still be added by the agent to open work that has none", async () => {
+      const { service, asha } = setup();
+      const lead = await service.create(asha, newLead({ restaurantName: "Open, no plan", status: "open" }));
+
+      const updated = await service.update(asha, lead.id, updateLeadSchema.parse({ planTier: "silver" }));
+
+      expect(updated.plan?.tier).toBe("silver");
+    });
+
+    it("pay the commission when the lead closes, and show it pending until then", async () => {
+      const { service, asha, leadAdmin } = setup();
+      const lead = await service.create(asha, newLead({ restaurantName: "Commission", status: "open", planTier: "gold" }));
+
+      const before = await service.stats(leadAdmin, { range: "7" });
+      expect(before.totals).toMatchObject({ commission: 0, commissionPending: 9_000, plansSold: 1, salesValue: 40_000 });
+      expect(before.plans.gold).toEqual({ sold: 1, value: 40_000 });
+
+      await service.addProgress(asha, lead.id, { progress: 100, close: true });
+
+      const after = await service.stats(leadAdmin, { range: "7" });
+      expect(after.totals).toMatchObject({ commission: 9_000, commissionPending: 0 });
+      expect(after.agents?.find((row) => row.id === asha.id)).toMatchObject({ commission: 9_000, commissionPending: 0 });
+      // An agent sees their own.
+      const own = await service.stats(asha, { range: "7" });
+      expect(own.totals.commission).toBe(9_000);
     });
   });
 

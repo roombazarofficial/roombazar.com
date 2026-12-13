@@ -34,6 +34,45 @@ export type DocumentKind =
   | "bankdetails"
   | "other";
 
+/** The website plans agents sell, cheapest first. */
+export type PlanTier = "silver" | "gold" | "platinum";
+export const PLAN_TIERS: PlanTier[] = ["silver", "gold", "platinum"];
+
+/** What a plan includes, grouped the way an owner asks about it. */
+export type PlanSection = "website" | "seo" | "marketing" | "deployment" | "management";
+
+/** The money side of a plan. All amounts are whole rupees. */
+export interface PlanPricing {
+  price: number;
+  /** Paid before the work starts; the rest on handover. */
+  advancePercent: number;
+  /** The agent's commission when the lead closes: this percent of the price… */
+  commissionPercent: number;
+  /** …plus this many rupees. */
+  commissionBonus: number;
+}
+
+/** GET /lead-plans: one per tier, edited by lead admins. */
+export interface LeadPlan extends PlanPricing {
+  id: string;
+  tier: PlanTier;
+  name: string;
+  tagline: string | null;
+  badge: string | null;
+  features: Record<PlanSection, string[]>;
+  updatedById: string | null;
+  updatedByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** The plan a lead was sold on, with its terms as they stood then. */
+export interface PlanTerms extends PlanPricing {
+  tier: PlanTier;
+  name: string;
+  chosenAt: string;
+}
+
 export const MAX_LEAD_PHOTOS = 8;
 export const MAX_LEAD_DOCUMENTS = 20;
 
@@ -83,6 +122,8 @@ export interface Lead {
   workProgress: number;
   /** Deposits taken so far, in whole rupees. */
   depositTotal: number;
+  /** The website plan the owner took; editing the plan later does not change these terms. */
+  plan: PlanTerms | null;
   lastActivityAt: string;
   /** When the work started and when it finished. */
   openedAt: string | null;
@@ -149,13 +190,40 @@ export interface AgentFigures {
   started: number;
   /** Rupees taken in their work updates. */
   deposits: number;
+  /** Rupees earned on their leads closed in the range. */
+  commission: number;
+  /** Rupees they will earn when their open leads close. */
+  commissionPending: number;
 }
 
-/** GET /restaurant-leads/stats. Every figure is one slice of the same range. */
+/**
+ * GET /restaurant-leads/stats. Every figure is one slice of the same range,
+ * except commissionPending: what the work open right now will earn.
+ */
 export interface LeadStats {
   range: { key: RangeKey; granularity: Granularity; firstDay: string; lastDay: string };
-  totals: { leadsAdded: number; conversations: number; interested: number; started: number; deposits: number };
-  previous: { leadsAdded: number; conversations: number; started: number; deposits: number } | null;
+  totals: {
+    leadsAdded: number;
+    conversations: number;
+    interested: number;
+    started: number;
+    deposits: number;
+    /** Earned on leads closed in the range. */
+    commission: number;
+    commissionPending: number;
+    /** Leads whose work started in the range with a plan, and what they sold for. */
+    plansSold: number;
+    salesValue: number;
+  };
+  previous: {
+    leadsAdded: number;
+    conversations: number;
+    started: number;
+    deposits: number;
+    commission: number;
+  } | null;
+  /** Plans sold in the range, by tier. */
+  plans: Record<PlanTier, { sold: number; value: number }>;
   statuses: StatusCounts;
   outcomes: StatusCounts;
   series: { key: string; leadsAdded: number; conversations: number }[];

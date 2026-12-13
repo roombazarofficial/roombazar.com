@@ -6,6 +6,7 @@ import type {
   RestaurantLeadActivity,
   RestaurantLeadActivityKind,
   RestaurantLeadStatus,
+  WonLeadFact,
 } from "src/domain/restaurantlead.entity";
 
 export const RESTAURANT_LEADS_REPOSITORY = Symbol("RESTAURANT_LEADS_REPOSITORY");
@@ -115,6 +116,11 @@ export interface RestaurantLeadsRepository {
   sumDeposits(scope: LeadStatsScope): Promise<number>;
   /** When the first lead in scope was created; null when there are none. */
   firstLeadAt(agentId?: string): Promise<Date | null>;
+  /**
+   * Every lead now open or closed, optionally one agent's: plan sales and
+   * commission are worked out from these. Small: only won deals.
+   */
+  wonLeadFacts(agentId?: string): Promise<WonLeadFact[]>;
 }
 
 export function emptyStatusCounts(): StatusCounts {

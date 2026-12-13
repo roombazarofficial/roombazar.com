@@ -1,3 +1,5 @@
+import type { LeadPlanTerms } from "./leadplan.entity";
+
 /*
   Where a lead stands. Pending until the owner decides; interested or not
   interested after a visit; open once the deal is agreed and the work has
@@ -120,6 +122,8 @@ export interface RestaurantLead {
   workProgress: number;
   /** Deposits taken so far, in whole rupees. */
   depositTotal: number;
+  /** The website plan the owner took, on the terms it had then. */
+  plan: LeadPlanTerms | null;
 
   lastActivityAt: string;
   /** When the work started and when it finished. */
@@ -152,6 +156,15 @@ export interface LeadFact {
   agentId: string;
   status: RestaurantLeadStatus;
   createdAt: Date;
+}
+
+/** A lead whose work has started (open) or finished (closed), for plan sales and commission. */
+export interface WonLeadFact {
+  agentId: string;
+  status: RestaurantLeadStatus;
+  plan: LeadPlanTerms | null;
+  openedAt: Date | null;
+  closedAt: Date | null;
 }
 
 /** The slice of an activity the dashboard counts. */

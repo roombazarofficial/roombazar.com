@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatCount, percent } from "@/lib/format";
+import { formatCount, formatRupees, percent } from "@/lib/format";
 import { CHROME } from "./palette";
 
 export interface BarSeries {
@@ -12,6 +12,8 @@ export interface BarSeries {
   unit: string;
   /** For the share in the tooltip; omit when shares mean nothing. */
   total?: number;
+  /** Values are whole rupees: printed as ₹9,000. */
+  money?: boolean;
 }
 
 export interface BarRow {
@@ -44,7 +46,8 @@ export function BarChart({ series, rows, label }: { series: BarSeries[]; rows: B
             <span className="block truncate text-sm text-ink" title={row.label}>
               {row.label}
             </span>
-            {row.note && <span className="block truncate text-xs text-ink-muted">{row.note}</span>}
+            {/* Wraps rather than truncates: a note can carry a figure, such as pending commission. */}
+            {row.note && <span className="block text-xs break-words text-ink-muted">{row.note}</span>}
           </span>
 
           <div className="flex flex-col gap-[2px] border-l" style={{ borderColor: CHROME.baseline }}>
@@ -53,7 +56,8 @@ export function BarChart({ series, rows, label }: { series: BarSeries[]; rows: B
               const id = `${row.key}:${s.key}`;
               const share = s.total ? percent(value, s.total) : null;
               const name = row.note ? `${row.label} (${row.note})` : row.label;
-              const description = `${grouped ? `${s.label}, ` : ""}${name}: ${formatCount(value)} ${s.unit}${share ? ` (${share})` : ""}`;
+              const shown = s.money ? formatRupees(value) : formatCount(value);
+              const description = `${grouped ? `${s.label}, ` : ""}${name}: ${shown}${s.money ? "" : ` ${s.unit}`}${share ? ` (${share})` : ""}`;
 
               return (
                 <div
@@ -74,14 +78,15 @@ export function BarChart({ series, rows, label }: { series: BarSeries[]; rows: B
                     aria-hidden
                     className="block rounded-r-[4px] transition-opacity"
                     style={{
-                      width: `calc((100% - 3.25rem) * ${value / max})`,
+                      // Room at the tip for the printed value; rupees run longer.
+                      width: `calc((100% - ${s.money ? "5.5rem" : "3.25rem"}) * ${value / max})`,
                       height: thickness,
                       backgroundColor: s.color,
                       opacity: active === id ? 0.8 : 1,
                     }}
                   />
                   <span aria-hidden className="ml-1.5 text-xs tabular-nums text-ink">
-                    {formatCount(value)}
+                    {shown}
                   </span>
 
                   {active === id && (
@@ -92,7 +97,7 @@ export function BarChart({ series, rows, label }: { series: BarSeries[]; rows: B
                       <span className="block text-ink-muted">{name}</span>
                       <span className="mt-1 flex items-center gap-2">
                         <span aria-hidden className="h-0.5 w-3 rounded-full" style={{ backgroundColor: s.color }} />
-                        <strong className="font-semibold tabular-nums text-ink">{formatCount(value)}</strong>
+                        <strong className="font-semibold tabular-nums text-ink">{shown}</strong>
                         <span className="text-ink-muted">
                           {s.label}
                           {share && ` · ${share}`}

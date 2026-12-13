@@ -26,6 +26,8 @@ import { PrismaBlogRepository } from "./blog.prisma";
 import { BLOG_REPOSITORY } from "src/persistence/ports/blog.repository";
 import { RESTAURANT_LEADS_REPOSITORY } from "src/persistence/ports/restaurantleads.repository";
 import { PrismaRestaurantLeadsRepository } from "./restaurantleads.prisma";
+import { LEAD_PLANS_REPOSITORY } from "src/persistence/ports/leadplans.repository";
+import { PrismaLeadPlansRepository } from "./leadplans.prisma";
 
 @Global()
 @Module({
@@ -53,6 +55,7 @@ import { PrismaRestaurantLeadsRepository } from "./restaurantleads.prisma";
       provide: RESTAURANT_LEADS_REPOSITORY,
       useClass: PrismaRestaurantLeadsRepository,
     },
+    { provide: LEAD_PLANS_REPOSITORY, useClass: PrismaLeadPlansRepository },
   ],
   exports: [
     PrismaService,
@@ -69,6 +72,7 @@ import { PrismaRestaurantLeadsRepository } from "./restaurantleads.prisma";
     SUPPORT_REPOSITORY,
     BLOG_REPOSITORY,
     RESTAURANT_LEADS_REPOSITORY,
+    LEAD_PLANS_REPOSITORY,
   ],
 })
 export class PrismaPersistenceModule {}

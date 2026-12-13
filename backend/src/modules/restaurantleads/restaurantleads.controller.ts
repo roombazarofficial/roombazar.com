@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from "@nestjs/common";
 import { CurrentUser } from "src/common/decorators/currentuser.decorator";
@@ -19,6 +20,7 @@ import { ThrottleUpload } from "src/common/decorators/throttle.decorator";
 import { ZodValidationPipe } from "src/common/pipes/zodvalidation.pipe";
 import type { User } from "src/domain/user.entity";
 import { RestaurantLeadsService } from "./restaurantleads.service";
+import { LeadPlansService } from "./leadplans.service";
 import {
   addActivitySchema,
   addProgressSchema,
@@ -28,6 +30,7 @@ import {
   resetPasswordSchema,
   statsQuerySchema,
   updateLeadSchema,
+  updatePlanSchema,
   updateTeamMemberSchema,
   uploadSignatureSchema,
   type AddActivityDto,
@@ -38,6 +41,7 @@ import {
   type ResetPasswordDto,
   type StatsQueryDto,
   type UpdateLeadDto,
+  type UpdatePlanDto,
   type UpdateTeamMemberDto,
   type UploadSignatureDto,
 } from "./dto/restaurantleads.dto";
@@ -130,6 +134,32 @@ export class RestaurantLeadsController {
     @Body(new ZodValidationPipe(addProgressSchema)) dto: AddProgressDto,
   ) {
     return this.leads.addProgress(user, id, dto);
+  }
+}
+
+/**
+ * The Silver, Gold and Platinum website plans. Agents read them to sell;
+ * lead admins edit what each includes, costs and pays in commission.
+ */
+@Controller("lead-plans")
+@LeadTeam()
+export class LeadPlansController {
+  constructor(private readonly plans: LeadPlansService) {}
+
+  @Get()
+  list() {
+    return this.plans.present();
+  }
+
+  /** The whole plan, as the edit form sends it. */
+  @Put(":tier")
+  @LeadAdminOrAbove()
+  update(
+    @CurrentUser() actor: User,
+    @Param("tier") tier: string,
+    @Body(new ZodValidationPipe(updatePlanSchema)) dto: UpdatePlanDto,
+  ) {
+    return this.plans.update(actor, tier, dto);
   }
 }
 

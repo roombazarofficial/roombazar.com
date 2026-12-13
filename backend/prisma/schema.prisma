@@ -1599,6 +1599,36 @@ type LeadDocument {
   uploadedAt   DateTime         @map("uploaded_at")
 }
 
+/// The website packages agents sell to restaurants.
+enum LeadPlanTier {
+  silver
+  gold
+  platinum
+}
+
+/// What a plan includes, section by section, one line per item.
+type LeadPlanFeatures {
+  website    String[]
+  seo        String[]
+  marketing  String[]
+  deployment String[]
+  management String[]
+}
+
+/// The plan a restaurant took, copied from LeadPlan when it was chosen, so a
+/// later price or commission change does not rewrite a deal already made.
+type LeadPlanTerms {
+  tier              LeadPlanTier
+  name              String
+  /// Whole rupees.
+  price             Int
+  advancePercent    Int          @map("advance_percent")
+  commissionPercent Int          @map("commission_percent")
+  /// Whole rupees, on top of the percent.
+  commissionBonus   Int          @map("commission_bonus")
+  chosenAt          DateTime     @map("chosen_at")
+}
+
 /// A restaurant an agent is working. Ids are plain ObjectIds rather than
 /// relations, as with SupportTicket, so User needs no back-references.
 model RestaurantLead {
@@ -1645,6 +1675,10 @@ model RestaurantLead {
   workProgress Int? @default(0) @map("work_progress")
   /// Deposits taken so far, in whole rupees: the sum of the work updates.
   depositTotal Int? @default(0) @map("deposit_total")
+
+  /// The website plan the owner took, with its terms as they stood then.
+  /// Commission is earned on it when the lead closes.
+  plan LeadPlanTerms?
 
   lastActivityAt DateTime  @default(now()) @map("last_activity_at")
   /// When the work started (status first set to open) and when it finished.
@@ -1697,4 +1731,29 @@ model RestaurantLeadActivity {
   @@index([kind, createdAt])
   @@index([createdAt])
   @@map("restaurant_lead_activities")
+}
+
+/// One row per tier, created with default content the first time the plans
+/// are read. Lead admins edit them; a lead keeps the terms it was sold on.
+model LeadPlan {
+  id                String           @id @default(auto()) @map("_id") @db.ObjectId
+  tier              LeadPlanTier     @unique
+  name              String
+  tagline           String?
+  /// A short label on the card, such as "Most popular".
+  badge             String?
+  /// Whole rupees.
+  price             Int
+  /// Paid before the work starts; the rest on handover.
+  advancePercent    Int              @map("advance_percent")
+  /// The agent's commission when the lead closes: this percent of the price,
+  /// plus the bonus in whole rupees.
+  commissionPercent Int              @map("commission_percent")
+  commissionBonus   Int              @map("commission_bonus")
+  features          LeadPlanFeatures
+  updatedById       String?          @map("updated_by_id") @db.ObjectId
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  @@map("lead_plans")
 }

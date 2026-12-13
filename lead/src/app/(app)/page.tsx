@@ -6,6 +6,7 @@ import { ChartFrame, DataTable } from "@/components/charts/chartframe";
 import { TrendChart } from "@/components/charts/trendchart";
 import { BarChart } from "@/components/charts/barchart";
 import { StatTile } from "@/components/charts/stattile";
+import { PlanStrip } from "@/components/planstrip";
 import { SERIES } from "@/components/charts/palette";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
@@ -19,12 +20,15 @@ import {
   formatRupees,
   percent,
 } from "@/lib/format";
+import { PLAN_TIER_LABEL } from "@/lib/plans";
 import {
+  PLAN_TIERS,
   RANGE_KEYS,
   isLeadAdmin,
   roleLabel,
   type AgentFigures,
   type LeadPage,
+  type LeadPlan,
   type LeadStats,
   type RangeKey,
   type TeamMember,
@@ -59,10 +63,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const statsQuery = new URLSearchParams({ range });
   if (agentId) statsQuery.set("agentId", agentId);
 
-  const [stats, due, team] = await Promise.all([
+  const [stats, due, team, plans] = await Promise.all([
     serverGet<LeadStats>(`/restaurant-leads/stats?${statsQuery}`),
     serverGet<LeadPage>("/restaurant-leads?due=1&pageSize=5"),
     admin ? serverGet<TeamMember[]>("/lead-agents") : Promise.resolve(null),
+    serverGet<LeadPlan[]>("/lead-plans"),
   ]);
 
   const { totals, previous } = stats;
@@ -73,6 +78,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const lastKey = stats.series.at(-1)?.key;
   const bucketName = (key: string) =>
     `${bucketTitle(key, stats.range.granularity)}${key === lastKey ? " (so far)" : ""}`;
+  const planName = (tier: (typeof PLAN_TIERS)[number]) =>
+    plans.find((plan) => plan.tier === tier)?.name ?? PLAN_TIER_LABEL[tier];
+  const hasSales = totals.plansSold > 0 || totals.commission > 0 || totals.commissionPending > 0;
+  // Who earned commission, most first; pending shown under the name.
+  const earners = (stats.agents ?? [])
+    .filter((agent) => agent.commission > 0 || agent.commissionPending > 0)
+    .sort((a, b) => b.commission - a.commission || b.commissionPending - a.commissionPending || a.name.localeCompare(b.name));
 
   return (
     <div className="space-y-6">
@@ -116,6 +128,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         )}
       </section>
 
+      <PlanStrip plans={plans} admin={admin} />
+
       <DashboardControls
         range={range}
         agentId={agentId}
@@ -125,7 +139,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
           {scopeName} · {dayRange(stats.range.firstDay, stats.range.lastDay)}
         </p>
 
-        <section aria-label="Totals" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <section aria-label="Totals" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           <StatTile
             label="Leads added"
             value={totals.leadsAdded}
@@ -164,7 +178,83 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
               hint="Taken in work updates"
             />
           </div>
+          <div className="col-span-2 lg:col-span-1">
+            <StatTile
+              label={admin && !agentId ? "Commission earned by agents" : "Commission earned"}
+              value={totals.commission}
+              money
+              previous={previous?.commission}
+              periodLabel={periodLabel}
+              hint={
+                totals.commissionPending > 0
+                  ? `On leads closed in this period · ${formatRupees(totals.commissionPending)} more when open work closes`
+                  : "On leads closed in this period"
+              }
+              href="/leads?status=closed"
+            />
+          </div>
         </section>
+
+        {hasSales && (
+          <div className={earners.length > 0 ? "grid gap-4 lg:grid-cols-2" : "grid gap-4"}>
+            <ChartFrame
+              title="Plans sold, by plan"
+              subtitle={`${formatCount(totals.plansSold)} sold for ${formatRupees(totals.salesValue)} · counted when the work starts`}
+              chart={
+                <BarChart
+                  label="Plans sold by plan"
+                  series={[{ key: "sold", label: "Plans sold", unit: "sold", color: SERIES.leads, total: totals.plansSold }]}
+                  rows={PLAN_TIERS.map((tier) => ({
+                    key: tier,
+                    label: planName(tier),
+                    values: [stats.plans[tier].sold],
+                  }))}
+                />
+              }
+              table={
+                <DataTable
+                  caption="Plans sold by plan"
+                  columns={[{ label: "Plan" }, { label: "Sold", numeric: true }, { label: "Sold for", numeric: true }]}
+                  rows={PLAN_TIERS.map((tier) => ({
+                    key: tier,
+                    cells: [planName(tier), formatCount(stats.plans[tier].sold), formatRupees(stats.plans[tier].value)],
+                  }))}
+                />
+              }
+            />
+
+            {earners.length > 0 && (
+              <ChartFrame
+                title="Commission earned, by agent"
+                subtitle="On leads closed in this period. Pending: what their open work will earn."
+                chart={
+                  <BarChart
+                    label="Commission earned by agent"
+                    series={[{ key: "commission", label: "Commission earned", unit: "commission", color: SERIES.commission, money: true }]}
+                    rows={earners.map((agent) => ({
+                      key: agent.id,
+                      label: agent.name,
+                      note: [agentNote(agent), agent.commissionPending > 0 ? `${formatRupees(agent.commissionPending)} pending` : null]
+                        .filter(Boolean)
+                        .join(" · ") || undefined,
+                      values: [agent.commission],
+                    }))}
+                  />
+                }
+                table={
+                  <DataTable
+                    caption="Commission by agent"
+                    columns={[{ label: "Agent" }, { label: "Earned", numeric: true }, { label: "Pending", numeric: true }]}
+                    rows={earners.map((agent) => ({
+                      key: agent.id,
+                      cells: [agent.name, formatRupees(agent.commission), formatRupees(agent.commissionPending)],
+                    }))}
+                  />
+                }
+              />
+            )}
+          </div>
+        )}
 
         {empty ? (
           <div className="rounded-card border border-dashed border-line-strong bg-surface p-8 text-center">
@@ -332,6 +422,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
                       { label: "Interested", numeric: true },
                       { label: "Work started", numeric: true },
                       { label: "Deposits", numeric: true },
+                      { label: "Commission", numeric: true },
                     ]}
                     rows={stats.agents.map((agent) => ({
                       key: agent.id,
@@ -347,6 +438,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
                         formatCount(agent.interested),
                         formatCount(agent.started),
                         formatRupees(agent.deposits),
+                        formatRupees(agent.commission),
                       ],
                     }))}
                   />

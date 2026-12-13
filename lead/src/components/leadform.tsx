@@ -11,6 +11,7 @@ import { LocationButton, type Coordinates } from "@/components/locationbutton";
 import { PhotoUploader } from "@/components/photouploader";
 import { DocumentsUploader } from "@/components/documentsuploader";
 import { WorkMeter } from "@/components/workmeter";
+import { PlanPicker } from "@/components/planpicker";
 import { api, ApiError } from "@/lib/api/client";
 import {
   FOLLOW_UP_STATUSES,
@@ -22,14 +23,17 @@ import {
   fromDateInput,
   toDateInput,
 } from "@/lib/format";
+import { planLocked } from "@/lib/plans";
 import { cn } from "@/lib/utils/classnames";
-import type { DocumentDraft, Lead, LeadStatus, TeamMember } from "@/types/lead";
+import type { DocumentDraft, Lead, LeadPlan, LeadStatus, PlanTier, TeamMember } from "@/types/lead";
 
 interface Props {
   /** Present when editing. */
   lead?: Lead;
   /** Present for lead admins: who the lead can be assigned to. */
   agents?: TeamMember[];
+  /** The website plans the owner can take. */
+  plans: LeadPlan[];
   /** The signed-in person, for "keep it myself". */
   me: { id: string; name: string };
 }
@@ -84,7 +88,7 @@ function listError(errors: Record<string, string>, field: string): string | unde
  * Only the restaurant name is required: agents fill in the owner, number,
  * photos and documents as they get them, often over several visits.
  */
-export function LeadForm({ lead, agents, me }: Props) {
+export function LeadForm({ lead, agents, plans, me }: Props) {
   const router = useRouter();
   const [fields, setFields] = useState<Fields>(() => initialFields(lead));
   const [status, setStatus] = useState<LeadStatus>(lead?.status ?? "pending");
@@ -98,6 +102,9 @@ export function LeadForm({ lead, agents, me }: Props) {
       : null,
   );
   const [assignee, setAssignee] = useState(lead?.agentId ?? me.id);
+  const [planTier, setPlanTier] = useState<PlanTier | null>(lead?.plan?.tier ?? null);
+  // Lead admins are the ones who see the agent list; only they may change an agreed plan.
+  const planFixed = !agents && lead !== undefined && planLocked(lead);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -140,6 +147,7 @@ export function LeadForm({ lead, agents, me }: Props) {
       notInterestedReason: status === "notinterested" ? fields.notInterestedReason : "",
       nextFollowUpAt: FOLLOW_UP_STATUSES.includes(status) ? fromDateInput(fields.nextFollowUpAt) : null,
       notes: fields.notes,
+      planTier,
       ...(agents && assignee !== assignedBefore ? { agentId: assignee } : {}),
     };
 
@@ -321,6 +329,17 @@ export function LeadForm({ lead, agents, me }: Props) {
           value={fields.notes}
           onChange={set("notes")}
           error={errors.notes}
+        />
+      </Section>
+
+      <Section title="Plan" hint={planTier ? undefined : "Optional"}>
+        <PlanPicker
+          plans={plans}
+          value={planTier}
+          onChange={setPlanTier}
+          current={lead?.plan}
+          locked={planFixed}
+          error={errors.planTier}
         />
       </Section>
 
