@@ -12,7 +12,9 @@ import type {
   RestaurantLeadActivity,
   RestaurantLeadActivityKind,
   RestaurantLeadStatus,
+  WonLeadFact,
 } from "src/domain/restaurantlead.entity";
+import type { LeadPlanTerms } from "src/domain/leadplan.entity";
 import {
   emptyStatusCounts,
   type AddRestaurantLeadActivityInput,
@@ -29,6 +31,7 @@ import { PrismaService } from "./prisma.service";
 import { isValidObjectId } from "./mappers";
 
 type DocumentRow = LeadRow["documents"][number];
+type PlanRow = NonNullable<LeadRow["plan"]>;
 
 /** Statuses a follow-up date still matters for. */
 const FOLLOW_UP_STATUSES: RestaurantLeadStatus[] = ["pending", "interested", "open"];
@@ -38,12 +41,13 @@ export class PrismaRestaurantLeadsRepository implements RestaurantLeadsRepositor
   constructor(private readonly prisma: PrismaService) {}
 
   async create(input: CreateRestaurantLeadInput): Promise<RestaurantLead> {
-    const { photoUrls, documents, nextFollowUpAt, openedAt, closedAt, ...rest } = input;
+    const { photoUrls, documents, plan, nextFollowUpAt, openedAt, closedAt, ...rest } = input;
     const row = await this.prisma.restaurantLead.create({
       data: {
         ...rest,
         photoUrls: { set: photoUrls },
         documents: documents.map(toDocumentRow),
+        plan: plan ? toPlanRow(plan) : null,
         nextFollowUpAt: toDate(nextFollowUpAt),
         openedAt: toDate(openedAt),
         closedAt: toDate(closedAt),
@@ -234,6 +238,14 @@ export class PrismaRestaurantLeadsRepository implements RestaurantLeadsRepositor
     });
     return row?.createdAt ?? null;
   }
+
+  async wonLeadFacts(agentId?: string): Promise<WonLeadFact[]> {
+    const rows = await this.prisma.restaurantLead.findMany({
+      where: { ...(agentId ? { agentId } : {}), status: { in: ["open", "closed"] } },
+      select: { agentId: true, status: true, plan: true, openedAt: true, closedAt: true },
+    });
+    return rows.map((row) => ({ ...row, plan: row.plan ? toPlanTerms(row.plan) : null }));
+  }
 }
 
 /** Shared by leads and activities: both carry agentId and createdAt. */
@@ -273,12 +285,13 @@ function whereFor(criteria: RestaurantLeadCriteria): Prisma.RestaurantLeadWhereI
 
 /** A domain patch as a Prisma update: dates parsed, lists replaced whole. */
 function patchData(patch: RestaurantLeadPatch): Prisma.RestaurantLeadUpdateInput {
-  const { nextFollowUpAt, openedAt, closedAt, lastActivityAt, photoUrls, documents, ...rest } =
+  const { nextFollowUpAt, openedAt, closedAt, lastActivityAt, photoUrls, documents, plan, ...rest } =
     patch;
   return {
     ...rest,
     ...(photoUrls !== undefined && { photoUrls: { set: photoUrls } }),
     ...(documents !== undefined && { documents: { set: documents.map(toDocumentRow) } }),
+    ...(plan !== undefined && { plan: { set: plan ? toPlanRow(plan) : null } }),
     ...(nextFollowUpAt !== undefined && { nextFollowUpAt: toDate(nextFollowUpAt) }),
     ...(openedAt !== undefined && { openedAt: toDate(openedAt) }),
     ...(closedAt !== undefined && { closedAt: toDate(closedAt) }),
@@ -316,6 +329,14 @@ function toDocumentRow(document: LeadDocument): DocumentRow {
   return { ...document, uploadedAt: new Date(document.uploadedAt) };
 }
 
+function toPlanRow(plan: LeadPlanTerms): PlanRow {
+  return { ...plan, chosenAt: new Date(plan.chosenAt) };
+}
+
+function toPlanTerms(row: PlanRow): LeadPlanTerms {
+  return { ...row, chosenAt: row.chosenAt.toISOString() };
+}
+
 function toLead(row: LeadRow): RestaurantLead {
   return {
     id: row.id,
@@ -348,6 +369,7 @@ function toLead(row: LeadRow): RestaurantLead {
     notes: row.notes,
     workProgress: row.workProgress ?? 0,
     depositTotal: row.depositTotal ?? 0,
+    plan: row.plan ? toPlanTerms(row.plan) : null,
     lastActivityAt: row.lastActivityAt.toISOString(),
     openedAt: iso(row.openedAt),
     closedAt: iso(row.closedAt),

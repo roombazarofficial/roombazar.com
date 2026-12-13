@@ -5,7 +5,14 @@ import {
   istDate,
   resolveRange,
 } from "./leadstats";
-import type { ActivityFact, LeadFact } from "src/domain/restaurantlead.entity";
+import type { ActivityFact, LeadFact, WonLeadFact } from "src/domain/restaurantlead.entity";
+import {
+  advanceAmount,
+  commissionAmount,
+  type LeadPlanTerms,
+  type LeadPlanTier,
+} from "src/domain/leadplan.entity";
+import { DEFAULT_PLANS } from "./defaultplans";
 
 // 13 December 2026, 11:30 in India. A Sunday.
 const NOW = new Date("2026-12-13T06:00:00.000Z");
@@ -124,6 +131,7 @@ describe("buildStats", () => {
       // Progress without money: counted nowhere.
       work("c", null, "2026-12-11T05:00:00.000Z"),
     ],
+    wonLeads: [],
     previous: { leadsAdded: 1, conversations: 2, started: 0, deposits: 0 },
   });
 
@@ -135,7 +143,17 @@ describe("buildStats", () => {
   it("keeps every figure consistent with the totals", () => {
     const sum = (values: number[]) => values.reduce((total, n) => total + n, 0);
 
-    expect(stats.totals).toEqual({ leadsAdded: 3, conversations: 4, interested: 1, started: 1, deposits: 7500 });
+    expect(stats.totals).toEqual({
+      leadsAdded: 3,
+      conversations: 4,
+      interested: 1,
+      started: 1,
+      deposits: 7500,
+      commission: 0,
+      commissionPending: 0,
+      plansSold: 0,
+      salesValue: 0,
+    });
     expect(sum(stats.series.map((point) => point.leadsAdded))).toBe(3);
     expect(sum(stats.series.map((point) => point.conversations))).toBe(4);
     expect(sum(Object.values(stats.statuses))).toBe(3);
@@ -146,10 +164,11 @@ describe("buildStats", () => {
   it("credits each agent with their own leads, conversations and deposits", () => {
     const byAgent = Object.fromEntries(stats.agents.map((row) => [row.agentId, row]));
 
-    expect(byAgent.a).toEqual({ agentId: "a", leadsAdded: 2, conversations: 2, interested: 1, started: 1, deposits: 5000 });
-    expect(byAgent.b).toEqual({ agentId: "b", leadsAdded: 1, conversations: 1, interested: 0, started: 0, deposits: 2500 });
+    const none = { commission: 0, commissionPending: 0 };
+    expect(byAgent.a).toEqual({ agentId: "a", leadsAdded: 2, conversations: 2, interested: 1, started: 1, deposits: 5000, ...none });
+    expect(byAgent.b).toEqual({ agentId: "b", leadsAdded: 1, conversations: 1, interested: 0, started: 0, deposits: 2500, ...none });
     // An agent with calls but no new leads still has a row.
-    expect(byAgent.c).toEqual({ agentId: "c", leadsAdded: 0, conversations: 1, interested: 0, started: 0, deposits: 0 });
+    expect(byAgent.c).toEqual({ agentId: "c", leadsAdded: 0, conversations: 1, interested: 0, started: 0, deposits: 0, ...none });
   });
 
   it("counts closed leads as started too", () => {
@@ -162,6 +181,7 @@ describe("buildStats", () => {
       ],
       conversations: [],
       workUpdates: [],
+      wonLeads: [],
       previous: null,
     });
 
@@ -175,6 +195,100 @@ describe("buildStats", () => {
       firstDay: "2026-12-07",
       lastDay: "2026-12-13",
     });
-    expect(stats.previous).toEqual({ leadsAdded: 1, conversations: 2, started: 0, deposits: 0 });
+    expect(stats.previous).toEqual({ leadsAdded: 1, conversations: 2, started: 0, deposits: 0, commission: 0 });
+  });
+});
+
+describe("plans", () => {
+  it("take 50% up front and pay the agent what was agreed", () => {
+    const pay = (tier: LeadPlanTier) => ({
+      price: DEFAULT_PLANS[tier].price,
+      advance: advanceAmount(DEFAULT_PLANS[tier]),
+      commission: commissionAmount(DEFAULT_PLANS[tier]),
+    });
+
+    expect(pay("silver")).toEqual({ price: 30_000, advance: 15_000, commission: 3_000 }); // 10%
+    expect(pay("gold")).toEqual({ price: 40_000, advance: 20_000, commission: 9_000 }); // 10% + ₹5,000
+    expect(pay("platinum")).toEqual({ price: 50_000, advance: 25_000, commission: 7_500 }); // 15%
+  });
+
+  it("round half-rupees rather than show paise", () => {
+    expect(commissionAmount({ price: 33_333, commissionPercent: 15, commissionBonus: 0 })).toBe(5_000);
+    expect(advanceAmount({ price: 33_333, advancePercent: 50 })).toBe(16_667);
+  });
+
+  it("keep every section of every plan filled in, and every line short", () => {
+    for (const plan of Object.values(DEFAULT_PLANS)) {
+      for (const lines of Object.values(plan.features)) {
+        expect(lines.length).toBeGreaterThan(0);
+        for (const line of lines) expect(line.length).toBeLessThanOrEqual(160);
+      }
+    }
+  });
+});
+
+describe("buildStats: plans sold and commission", () => {
+  const terms = (tier: LeadPlanTier): LeadPlanTerms => ({
+    ...DEFAULT_PLANS[tier],
+    chosenAt: "2026-11-01T00:00:00.000Z",
+  });
+  const won = (
+    agentId: string,
+    status: "open" | "closed",
+    plan: LeadPlanTerms | null,
+    openedAt: string,
+    closedAt: string | null = null,
+  ): WonLeadFact => ({
+    agentId,
+    status,
+    plan,
+    openedAt: new Date(openedAt),
+    closedAt: closedAt ? new Date(closedAt) : null,
+  });
+
+  // The week of 7 to 13 December; the previous week is 30 November to 6 December.
+  const stats = buildStats({
+    range: resolveRange("7", NOW, null),
+    leads: [],
+    conversations: [],
+    workUpdates: [],
+    wonLeads: [
+      // Sold and finished this week: a sale, and commission earned.
+      won("a", "closed", terms("gold"), "2026-12-08T05:00:00.000Z", "2026-12-12T05:00:00.000Z"),
+      // Sold last month, finished this week: commission now, the sale was then.
+      won("a", "closed", terms("silver"), "2026-11-10T05:00:00.000Z", "2026-12-10T05:00:00.000Z"),
+      // Sold this week and still being built: a sale, commission pending.
+      won("b", "open", terms("platinum"), "2026-12-09T05:00:00.000Z"),
+      // Open since last month: pending only.
+      won("b", "open", terms("silver"), "2026-11-20T05:00:00.000Z"),
+      // Finished in the previous week: that week's commission.
+      won("c", "closed", terms("platinum"), "2026-11-25T05:00:00.000Z", "2026-12-02T05:00:00.000Z"),
+      // Agreed without a plan: counted nowhere.
+      won("c", "open", null, "2026-12-11T05:00:00.000Z"),
+    ],
+    previous: { leadsAdded: 0, conversations: 0, started: 0, deposits: 0 },
+  });
+
+  it("counts a plan as sold in the week its work started", () => {
+    expect(stats.plans).toEqual({
+      silver: { sold: 0, value: 0 },
+      gold: { sold: 1, value: 40_000 },
+      platinum: { sold: 1, value: 50_000 },
+    });
+    expect(stats.totals).toMatchObject({ plansSold: 2, salesValue: 90_000 });
+  });
+
+  it("earns commission in the week the work finished, and shows open work as pending", () => {
+    expect(stats.totals).toMatchObject({ commission: 9_000 + 3_000, commissionPending: 7_500 + 3_000 });
+    expect(stats.previous).toMatchObject({ commission: 7_500 });
+  });
+
+  it("credits the commission to the agent the lead is assigned to", () => {
+    const byAgent = Object.fromEntries(stats.agents.map((row) => [row.agentId, row]));
+
+    expect(byAgent.a).toMatchObject({ commission: 12_000, commissionPending: 0 });
+    expect(byAgent.b).toMatchObject({ commission: 0, commissionPending: 10_500 });
+    // Nothing of c's falls in this week.
+    expect(byAgent.c).toBeUndefined();
   });
 });

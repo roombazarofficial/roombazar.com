@@ -15,6 +15,7 @@ import {
   type RestaurantLead,
   type RestaurantLeadStatus,
 } from "src/domain/restaurantlead.entity";
+import { planTerms, type LeadPlanTerms, type LeadPlanTier } from "src/domain/leadplan.entity";
 import {
   RESTAURANT_LEADS_REPOSITORY,
   emptyStatusCounts,
@@ -39,7 +40,8 @@ import {
   readCloudinaryCredentials,
   type CloudinaryCredentials,
 } from "src/modules/uploads/cloudinarycredentials";
-import { buildStats, resolveRange, type AgentFigures, type PreviousTotals } from "./leadstats";
+import { buildStats, resolveRange, type AgentFigures, type PreviousCounts } from "./leadstats";
+import { LeadPlansService } from "./leadplans.service";
 import type {
   AddActivityDto,
   AddProgressDto,
@@ -113,6 +115,7 @@ export class RestaurantLeadsService {
     @Inject(AUTH_REPOSITORY) private readonly auth: AuthRepository,
     @Inject(REPORTS_REPOSITORY) private readonly reports: ReportsRepository,
     config: ConfigService,
+    private readonly plans: LeadPlansService,
   ) {
     this.cloudinary = readCloudinaryCredentials(config);
   }
@@ -160,16 +163,24 @@ export class RestaurantLeadsService {
     const range = resolveRange(query.range, new Date(), first);
     const scope: LeadStatsScope = { agentId, from: range.from, to: range.to };
 
-    const [leadFacts, conversations, workUpdates, previous] = await Promise.all([
+    const [leadFacts, conversations, workUpdates, wonLeads, previous] = await Promise.all([
       this.leads.leadFacts(scope),
       this.leads.activityFacts(scope, CONVERSATION_KINDS),
       this.leads.activityFacts(scope, ["progress"]),
+      this.leads.wonLeadFacts(agentId),
       range.previous
-        ? this.previousTotals({ agentId, ...range.previous })
+        ? this.previousCounts({ agentId, ...range.previous })
         : Promise.resolve(null),
     ]);
 
-    const stats = buildStats({ range, leads: leadFacts, conversations, workUpdates, previous });
+    const stats = buildStats({
+      range,
+      leads: leadFacts,
+      conversations,
+      workUpdates,
+      wonLeads,
+      previous,
+    });
 
     // The team comparison is for whoever runs the team, and only across the team.
     const agents =
@@ -213,6 +224,9 @@ export class RestaurantLeadsService {
       isLeadAdmin(actor) && dto.agentId ? await this.assignableId(dto.agentId) : actor.id;
     const closed = CLOSED_LEAD_STATUSES.includes(dto.status);
     const { openedAt = null, closedAt = null } = statusSideEffects(dto.status, NEW_LEAD);
+    const plan = dto.planTier
+      ? planTerms(await this.plans.find(dto.planTier), new Date().toISOString())
+      : null;
 
     const lead = await this.leads.create({
       agentId,
@@ -238,6 +252,7 @@ export class RestaurantLeadsService {
         dto.status === "notinterested" ? (dto.notInterestedReason ?? null) : null,
       nextFollowUpAt: closed ? null : (dto.nextFollowUpAt?.toISOString() ?? null),
       notes: dto.notes ?? null,
+      plan,
       openedAt,
       closedAt,
     });
@@ -266,7 +281,7 @@ export class RestaurantLeadsService {
       await this.rejectDuplicate(dto.contactPhone, lead.id);
     }
 
-    const { agentId, nextFollowUpAt, photoUrls, documents, ...fields } = dto;
+    const { agentId, nextFollowUpAt, photoUrls, documents, planTier, ...fields } = dto;
     const patch: RestaurantLeadPatch = { ...fields };
 
     if (agentId !== undefined && agentId !== lead.agentId) {
@@ -281,6 +296,8 @@ export class RestaurantLeadsService {
     if (nextFollowUpAt !== undefined) {
       patch.nextFollowUpAt = nextFollowUpAt?.toISOString() ?? null;
     }
+    const plan = await this.planChange(actor, lead, planTier);
+    if (plan !== undefined) patch.plan = plan;
 
     const previousStatus = lead.status;
     const newStatus = dto.status !== undefined && dto.status !== previousStatus ? dto.status : null;
@@ -299,6 +316,18 @@ export class RestaurantLeadsService {
         kind: "note",
         outcome: newStatus,
         note: `Status changed from ${RESTAURANT_LEAD_STATUS_LABELS[previousStatus]} to ${RESTAURANT_LEAD_STATUS_LABELS[newStatus]}.`,
+        latitude: null,
+        longitude: null,
+      });
+    }
+    // So is the plan: it sets the price and the agent's commission.
+    if (plan !== undefined) {
+      await this.leads.addActivity({
+        leadId: id,
+        agentId: actor.id,
+        kind: "note",
+        outcome: updated.status,
+        note: planNote(lead.plan, plan),
         latitude: null,
         longitude: null,
       });
@@ -653,7 +682,26 @@ export class RestaurantLeadsService {
     return documents;
   }
 
-  private async previousTotals(scope: LeadStatsScope): Promise<PreviousTotals> {
+  /**
+   * The plan to store, or undefined to leave it alone.
+   *
+   * Picking the plan a lead already has keeps the terms it was sold on, even
+   * if the plan has been edited since. Once the work has started the plan is
+   * the deal itself, price and commission, so only a lead admin may change it.
+   */
+  private async planChange(
+    actor: User,
+    lead: RestaurantLead,
+    tier: LeadPlanTier | null | undefined,
+  ): Promise<LeadPlanTerms | null | undefined> {
+    if (tier === undefined || tier === (lead.plan?.tier ?? null)) return undefined;
+    if (lead.plan && WORK_STATUSES.includes(lead.status) && !isLeadAdmin(actor)) {
+      throw new Forbidden("The plan is fixed once the work starts. Ask a lead admin to change it.");
+    }
+    return tier ? planTerms(await this.plans.find(tier), new Date().toISOString()) : null;
+  }
+
+  private async previousCounts(scope: LeadStatsScope): Promise<PreviousCounts> {
     const [leadsAdded, conversations, started, deposits] = await Promise.all([
       this.leads.countLeads(scope),
       this.leads.countActivities(scope, CONVERSATION_KINDS),
@@ -675,6 +723,8 @@ export class RestaurantLeadsService {
           interested: 0,
           started: 0,
           deposits: 0,
+          commission: 0,
+          commissionPending: 0,
         });
       }
     }
@@ -694,6 +744,8 @@ export class RestaurantLeadsService {
           interested: row.interested,
           started: row.started,
           deposits: row.deposits,
+          commission: row.commission,
+          commissionPending: row.commissionPending,
         };
       })
       .sort(
@@ -760,6 +812,15 @@ function endOfTodayIst(): Date {
     999,
   );
   return new Date(endIst - istOffset);
+}
+
+const RUPEES = new Intl.NumberFormat("en-IN");
+
+/** The history line for a plan chosen, changed or cleared. */
+function planNote(before: LeadPlanTerms | null, after: LeadPlanTerms | null): string {
+  if (!after) return `Plan removed (was ${before?.name ?? "none"}).`;
+  const terms = `${after.name}, ₹${RUPEES.format(after.price)}`;
+  return before ? `Plan changed from ${before.name} to ${terms}.` : `Plan set to ${terms}.`;
 }
 
 function capitalise(text: string): string {

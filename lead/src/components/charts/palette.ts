@@ -1,15 +1,18 @@
 /*
-  Chart colors, from the data-viz reference palette: categorical slots 1 and 2,
+  Chart colors, from the data-viz reference palette: categorical slots 1 to 3,
   validated together on the white card surface (colorblind and normal-vision
-  separation both pass). Orange is 2.88:1 against white, under the 3:1 mark
-  guideline, so every chart prints its values and offers a table view.
+  separation all pass). Orange (2.88:1) and aqua (2.54:1) are under the 3:1
+  mark guideline against white, so every chart prints its values and offers a
+  table view.
 
-  Color follows the thing being counted, on every chart: blue is always leads,
-  orange is always visits & calls. Text never wears these colors.
+  Color follows the thing being counted, on every chart: blue is always leads
+  (plans sold are leads too), orange is always visits & calls, aqua is always
+  agent commission. Text never wears these colors.
 */
 export const SERIES = {
   leads: "#257de0",
   conversations: "#f47230",
+  commission: "#00b894",
 } as const;
 
 /** Chart furniture: hairline grid, baseline, the surface a marker's ring cuts. */

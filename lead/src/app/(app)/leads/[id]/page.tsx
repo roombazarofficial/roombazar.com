@@ -7,6 +7,7 @@ import { DeleteLeadButton } from "@/components/deleteleadbutton";
 import { DocumentThumb } from "@/components/documentthumb";
 import { LeadPhoto } from "@/components/leadphoto";
 import { WorkMeter } from "@/components/workmeter";
+import { PlanForm } from "@/components/planpicker";
 import { buttonStyles } from "@/components/ui/button";
 import { cloudinaryUrl, fileHref } from "@/lib/cloudinary";
 import {
@@ -21,7 +22,8 @@ import {
   formatRupees,
   isOverdue,
 } from "@/lib/format";
-import { isLeadAdmin, type Activity, type Lead, type TeamMember } from "@/types/lead";
+import { commissionRule, planLocked, planMoney } from "@/lib/plans";
+import { isLeadAdmin, type Activity, type Lead, type LeadPlan, type TeamMember } from "@/types/lead";
 
 export const metadata = { title: "Lead" };
 
@@ -29,9 +31,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   const user = await currentUser();
   const admin = user ? isLeadAdmin(user) : false;
-  const [{ lead, activities }, agents] = await Promise.all([
+  const [{ lead, activities }, agents, plans] = await Promise.all([
     serverGet<{ lead: Lead; activities: Activity[] }>(`/restaurant-leads/${id}`),
     admin ? serverGet<TeamMember[]>("/lead-agents") : Promise.resolve(null),
+    serverGet<LeadPlan[]>("/lead-plans"),
   ]);
 
   const followsUp = FOLLOW_UP_STATUSES.includes(lead.status);
@@ -47,6 +50,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const hasOwner = Boolean(lead.ownerName || lead.contactPhone || lead.altPhone || lead.email);
   const processHref = `/leads/${lead.id}/process`;
   const editHref = `/leads/${lead.id}/edit`;
+  const money = lead.plan ? planMoney(lead.plan, lead.depositTotal) : null;
+  // An owner who said no needs no plan, unless one was already recorded.
+  const showPlan = lead.plan !== null || lead.status !== "notinterested";
+  const earner = user && lead.agentId === user.id ? "You earn" : `${lead.agentName} earns`;
 
   return (
     <div className="space-y-6">
@@ -109,6 +116,59 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       */}
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem] lg:grid-rows-[auto_1fr]">
         <div className="min-w-0 space-y-6 lg:col-start-1">
+          {showPlan && (
+            <Card title={lead.plan ? `${lead.plan.name} plan` : "Plan"} plain>
+              {lead.plan && money ? (
+                <dl className="mb-4 space-y-2">
+                  <Row label="Price" value={<span className="font-semibold tabular-nums">{formatRupees(lead.plan.price)}</span>} />
+                  <Row
+                    label={`Advance (${lead.plan.advancePercent}%)`}
+                    value={
+                      <>
+                        <span className="tabular-nums">{formatRupees(money.advance)}</span>
+                        {money.advanceDue === 0 ? (
+                          <span className="font-medium text-success"> · received ✓</span>
+                        ) : (
+                          <span className="font-medium text-warning"> · {formatRupees(money.advanceDue)} still due</span>
+                        )}
+                      </>
+                    }
+                  />
+                  <Row label="Received" value={<span className="tabular-nums">{formatRupees(lead.depositTotal)}</span>} />
+                  <Row
+                    label="Balance"
+                    value={money.balance === 0 ? "Paid in full" : <span className="tabular-nums">{formatRupees(money.balance)}</span>}
+                  />
+                  <Row
+                    label="Commission"
+                    value={
+                      <>
+                        {earner} <span className="font-semibold tabular-nums">{formatRupees(money.commission)}</span>
+                        <span className="text-ink-muted">
+                          {" "}
+                          · {commissionRule(lead.plan)}
+                          {lead.status === "closed" && lead.closedAt
+                            ? `, earned ${formatDate(lead.closedAt)}`
+                            : ", when the lead closes"}
+                        </span>
+                      </>
+                    }
+                  />
+                  <Row label="Chosen" value={formatDate(lead.plan.chosenAt)} />
+                </dl>
+              ) : (
+                <p className="mb-3 text-sm text-ink-muted">
+                  No plan chosen yet. Pick the one the owner takes;{" "}
+                  <Link href="/plans" className="font-medium text-brand-700 underline">
+                    compare the plans
+                  </Link>
+                  .
+                </p>
+              )}
+              <PlanForm leadId={lead.id} plans={plans} current={lead.plan} locked={!admin && planLocked(lead)} />
+            </Card>
+          )}
+
           {working && (
             <Card title={lead.status === "open" ? "Work in progress" : "Work finished"} plain>
               <div className="space-y-4">

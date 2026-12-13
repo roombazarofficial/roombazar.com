@@ -8,6 +8,7 @@ import {
   RESTAURANT_LEAD_STATUSES,
   RESTAURANT_TYPES,
 } from "src/domain/restaurantlead.entity";
+import { LEAD_PLAN_TIERS, commissionAmount } from "src/domain/leadplan.entity";
 import { MIN_LENGTH } from "src/modules/auth/password";
 import { RANGE_KEYS } from "../leadstats";
 
@@ -111,6 +112,12 @@ const leadFields = {
   notInterestedReason: optionalText(500),
   nextFollowUpAt: optionalDate,
   notes: optionalText(2000),
+
+  /** The website plan the owner took; blank or null for none yet. */
+  planTier: z
+    .union([z.enum(LEAD_PLAN_TIERS), z.literal("").transform(() => null)])
+    .nullable()
+    .optional(),
 };
 
 export const createLeadSchema = z.object({
@@ -184,6 +191,60 @@ export const addProgressSchema = z.object({
   close: z.boolean().optional(),
 });
 export type AddProgressDto = z.infer<typeof addProgressSchema>;
+
+/** One section of a plan card: blank lines dropped, each line kept short. */
+const featureLines = z
+  .array(z.string().trim().max(160, "Keep each line to 160 characters"))
+  .max(100)
+  .transform((lines) => lines.filter((line) => line !== ""))
+  .refine((lines) => lines.length <= 25, "Up to 25 lines in a section");
+
+const percentField = (what: string) =>
+  z
+    .number({ invalid_type_error: `Enter the ${what} percent` })
+    .int("Use a whole percent")
+    .min(0, "Use 0 to 100")
+    .max(100, "Use 0 to 100");
+
+/**
+ * A plan as the edit form sends it: always whole, so the checks that span
+ * fields (the commission against the price) see every value.
+ */
+export const updatePlanSchema = z
+  .object({
+    name: z.string().trim().min(2, "Name the plan").max(40, "Keep the name to 40 characters"),
+    tagline: optionalText(160),
+    badge: optionalText(30),
+    price: z
+      .number({ invalid_type_error: "Enter the price in rupees" })
+      .int("Enter whole rupees")
+      .min(1_000, "The price must be at least ₹1,000")
+      .max(10_000_000, "That price looks wrong"),
+    advancePercent: percentField("advance"),
+    commissionPercent: percentField("commission"),
+    commissionBonus: z
+      .number({ invalid_type_error: "Enter the bonus in rupees, or 0" })
+      .int("Enter whole rupees")
+      .min(0, "The bonus cannot be negative")
+      .max(1_000_000, "That bonus looks wrong"),
+    features: z.object({
+      website: featureLines,
+      seo: featureLines,
+      marketing: featureLines,
+      deployment: featureLines,
+      management: featureLines,
+    }),
+  })
+  .superRefine((plan, context) => {
+    if (commissionAmount(plan) > plan.price) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["commissionBonus"],
+        message: "The commission cannot be more than the price",
+      });
+    }
+  });
+export type UpdatePlanDto = z.infer<typeof updatePlanSchema>;
 
 export const UPLOAD_PURPOSES = ["photo", "document", "receipt"] as const;
 export type UploadPurpose = (typeof UPLOAD_PURPOSES)[number];

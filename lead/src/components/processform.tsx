@@ -11,6 +11,7 @@ import { METER } from "@/components/charts/palette";
 import { api, ApiError } from "@/lib/api/client";
 import { fileHref } from "@/lib/cloudinary";
 import { PAYMENT_LABEL, formatRupees } from "@/lib/format";
+import { planMoney } from "@/lib/plans";
 import { uploadFile } from "@/lib/upload";
 import { cn } from "@/lib/utils/classnames";
 import type { Lead, PaymentMethod } from "@/types/lead";
@@ -52,6 +53,9 @@ export function ProcessForm({ lead }: { lead: Lead }) {
   const closing = close && progress === 100;
   const receiptRequired = method === "card" || method === "upi";
   const unchanged = progress === lead.workProgress && amount.trim() === "" && note.trim() === "" && !closing;
+  const money = lead.plan ? planMoney(lead.plan, lead.depositTotal) : null;
+  // What would still be owed once this deposit is saved.
+  const balanceAfter = lead.plan ? Math.max(0, lead.plan.price - lead.depositTotal - (deposit.value ?? 0)) : null;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -98,7 +102,20 @@ export function ProcessForm({ lead }: { lead: Lead }) {
         <WorkMeter value={lead.workProgress} label="Work done so far" />
         <p className="text-sm text-ink">
           {formatRupees(lead.depositTotal)} <span className="text-ink-muted">received so far</span>
+          {lead.plan && <span className="text-ink-muted"> of {formatRupees(lead.plan.price)}</span>}
         </p>
+        {lead.plan && money ? (
+          <p className="text-sm text-ink-muted">
+            {lead.plan.name} plan · advance {formatRupees(money.advance)} ({lead.plan.advancePercent}%)
+            {money.advanceDue === 0 ? (
+              <span className="font-medium text-success"> received ✓</span>
+            ) : (
+              <span className="font-medium text-warning">, {formatRupees(money.advanceDue)} still due</span>
+            )}
+          </p>
+        ) : (
+          <p className="text-sm text-ink-muted">No plan chosen yet: pick it on the lead page to track the advance.</p>
+        )}
       </section>
 
       <Section title="Work done now">
@@ -217,6 +234,11 @@ export function ProcessForm({ lead }: { lead: Lead }) {
             <span className="font-medium text-ink">Work finished: close this lead</span>
             <span className="mt-0.5 block text-xs text-ink-muted">
               The status becomes Closed. Leave it unticked if something is still to be handed over.
+              {balanceAfter !== null && balanceAfter > 0 && (
+                <span className="mt-1 block font-medium text-warning">
+                  {formatRupees(balanceAfter)} of the price is still to be collected.
+                </span>
+              )}
             </span>
           </span>
         </label>

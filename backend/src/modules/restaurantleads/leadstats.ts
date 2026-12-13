@@ -2,7 +2,13 @@ import {
   WORK_STATUSES,
   type ActivityFact,
   type LeadFact,
+  type WonLeadFact,
 } from "src/domain/restaurantlead.entity";
+import {
+  LEAD_PLAN_TIERS,
+  commissionAmount,
+  type LeadPlanTier,
+} from "src/domain/leadplan.entity";
 import {
   emptyStatusCounts,
   type StatusCounts,
@@ -14,14 +20,20 @@ import {
   Pure functions, so the date arithmetic — the part that is easy to get wrong —
   is tested without a database.
 
-  Every figure on the dashboard is one of three slices of the chosen range,
+  Every figure on the dashboard is one of four slices of the chosen range,
   which is what lets the tiles, the charts and the agent table agree:
 
     - leads ADDED in the range, counted by where they stand now
       (leads added, interested, work started, the status chart);
     - visits and calls LOGGED in the range, counted by what the owner said
       (visits & calls, the outcome chart);
-    - deposits TAKEN in the range, from the work updates (deposits).
+    - deposits TAKEN in the range, from the work updates (deposits);
+    - deals WON or FINISHED in the range, by the plan they were sold on: a
+      plan counts as sold when its work starts, and the agent earns the
+      commission when the work finishes (plans sold, commission).
+
+  Pending commission is the one figure outside the range: what agents will
+  earn when the work open right now finishes.
 */
 
 export const RANGE_KEYS = ["7", "30", "90", "all"] as const;
@@ -147,13 +159,29 @@ export interface AgentFigures {
   started: number;
   /** Rupees taken in their work updates. */
   deposits: number;
+  /** Rupees earned on their leads closed in the range. */
+  commission: number;
+  /** Rupees they will earn when their open leads close. */
+  commissionPending: number;
 }
 
-export interface PreviousTotals {
+/** The previous period's figures the service counts with database queries. */
+export interface PreviousCounts {
   leadsAdded: number;
   conversations: number;
   started: number;
   deposits: number;
+}
+
+export interface PreviousTotals extends PreviousCounts {
+  commission: number;
+}
+
+export interface PlanSales {
+  /** Leads on this plan whose work started in the range. */
+  sold: number;
+  /** What they were sold for, in rupees. */
+  value: number;
 }
 
 export interface LeadStats {
@@ -172,8 +200,18 @@ export interface LeadStats {
     started: number;
     /** Rupees taken in work updates logged in the range. */
     deposits: number;
+    /** Rupees earned by agents on leads closed in the range. */
+    commission: number;
+    /** Rupees agents will earn when the leads open now close. Not tied to the range. */
+    commissionPending: number;
+    /** Leads whose work started in the range with a plan chosen. */
+    plansSold: number;
+    /** What those plans were sold for, in rupees. */
+    salesValue: number;
   };
   previous: PreviousTotals | null;
+  /** Plans sold in the range, by tier. Sums to plansSold and salesValue. */
+  plans: Record<LeadPlanTier, PlanSales>;
   /** Leads added in the range, by their current status. Sums to leadsAdded. */
   statuses: StatusCounts;
   /** Visits and calls in the range, by what the owner said. Sums to conversations. */
@@ -189,7 +227,9 @@ export function buildStats(input: {
   conversations: ActivityFact[];
   /** Work updates logged in the range; those without a deposit add nothing. */
   workUpdates: ActivityFact[];
-  previous: PreviousTotals | null;
+  /** Every lead now open or closed: filtered here by when it opened or closed. */
+  wonLeads: WonLeadFact[];
+  previous: PreviousCounts | null;
 }): LeadStats {
   const { range } = input;
   const series: SeriesPoint[] = bucketKeys(range).map((key) => ({
@@ -205,7 +245,16 @@ export function buildStats(input: {
   const agent = (agentId: string): AgentFigures => {
     let figures = agents.get(agentId);
     if (!figures) {
-      figures = { agentId, leadsAdded: 0, conversations: 0, interested: 0, started: 0, deposits: 0 };
+      figures = {
+        agentId,
+        leadsAdded: 0,
+        conversations: 0,
+        interested: 0,
+        started: 0,
+        deposits: 0,
+        commission: 0,
+        commissionPending: 0,
+      };
       agents.set(agentId, figures);
     }
     return figures;
@@ -237,6 +286,33 @@ export function buildStats(input: {
     agent(update.agentId).deposits += amount;
   }
 
+  const plans = emptyPlanSales();
+  let commission = 0;
+  let commissionPending = 0;
+  let previousCommission = 0;
+  for (const lead of input.wonLeads) {
+    // Deals from before plans existed, or agreed without one, earn nothing.
+    if (!lead.plan) continue;
+    const earned = commissionAmount(lead.plan);
+
+    if (within(lead.openedAt, range)) {
+      plans[lead.plan.tier].sold += 1;
+      plans[lead.plan.tier].value += lead.plan.price;
+    }
+
+    if (lead.status === "closed") {
+      if (within(lead.closedAt, range)) {
+        commission += earned;
+        agent(lead.agentId).commission += earned;
+      }
+      if (within(lead.closedAt, range.previous)) previousCommission += earned;
+    } else if (lead.status === "open") {
+      commissionPending += earned;
+      agent(lead.agentId).commissionPending += earned;
+    }
+  }
+  const sales = Object.values(plans);
+
   return {
     range: {
       key: range.key,
@@ -250,11 +326,27 @@ export function buildStats(input: {
       interested: statuses.interested,
       started: statuses.open + statuses.closed,
       deposits,
+      commission,
+      commissionPending,
+      plansSold: sales.reduce((sum, plan) => sum + plan.sold, 0),
+      salesValue: sales.reduce((sum, plan) => sum + plan.value, 0),
     },
-    previous: input.previous,
+    previous: input.previous ? { ...input.previous, commission: previousCommission } : null,
+    plans,
     statuses,
     outcomes,
     series,
     agents: [...agents.values()],
   };
+}
+
+function emptyPlanSales(): Record<LeadPlanTier, PlanSales> {
+  return Object.fromEntries(LEAD_PLAN_TIERS.map((tier) => [tier, { sold: 0, value: 0 }])) as Record<
+    LeadPlanTier,
+    PlanSales
+  >;
+}
+
+function within(instant: Date | null, window: Window | null): boolean {
+  return instant !== null && window !== null && instant >= window.from && instant < window.to;
 }
