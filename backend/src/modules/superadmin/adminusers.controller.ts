@@ -43,7 +43,9 @@ import type { User } from "src/domain/user.entity";
 
 const listQuerySchema = z.object({
   query: z.string().trim().max(120).optional(),
-  role: z.enum(["user", "moderator", "admin", "superadmin"]).optional(),
+  role: z
+    .enum(["user", "moderator", "admin", "superadmin", "agent", "leadadmin"])
+    .optional(),
   trustLevel: z.enum(["new", "verified", "trusted", "restricted"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),

@@ -177,7 +177,8 @@ export interface AdminUser {
   name: string;
   email: string;
   phone: string | null;
-  role: "user" | "moderator" | "admin" | "superadmin";
+  /** agent and leadadmin are the restaurant lead team, managed from their own pages. */
+  role: "user" | "moderator" | "admin" | "superadmin" | "agent" | "leadadmin";
   trustLevel: "new" | "verified" | "trusted" | "restricted";
   /** Approved verifications: any of phone, email, governmentid, ownership. */
   verifications?: VerificationKind[];
@@ -746,3 +747,49 @@ export async function uploadBlogImage(file: File): Promise<string> {
   }
   return result.secure_url;
 }
+
+// ─── Restaurant lead team ────────────────────────────────────────────────────
+//
+// Lead admins run the restaurant sales team in the lead app (lead/): every
+// lead, and the field agent accounts. Only a super admin creates them.
+
+export interface LeadAdmin {
+  id: string;
+  name: string;
+  email: string;
+  /** Sent as publicPhone; the serializer unwraps it. */
+  phone: string | null;
+  role: "leadadmin";
+  active: boolean;
+  createdAt: string;
+  /** Leads assigned to them, all time. */
+  total: number;
+}
+
+export const getLeadAdmins = () => request<LeadAdmin[]>("/lead-admins");
+
+export const createLeadAdmin = (body: {
+  name: string;
+  email: string;
+  phone: string | null;
+  password: string;
+}) =>
+  request<LeadAdmin>("/lead-admins", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+
+export const updateLeadAdmin = (
+  id: string,
+  body: { name?: string; phone?: string | null; active?: boolean },
+) =>
+  request<LeadAdmin>(`/lead-admins/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+
+export const resetLeadAdminPassword = (id: string, password: string) =>
+  request<void>(`/lead-admins/${id}/password`, {
+    method: "POST",
+    body: JSON.stringify({ password }),
+  });
