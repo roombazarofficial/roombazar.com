@@ -40,7 +40,7 @@ export function DashboardControls({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Dashboard filters">
-        <div className="inline-flex rounded-control border border-line bg-surface p-0.5 shadow-card" role="group" aria-label="Date range">
+        <div className="inline-flex rounded-full border border-line bg-surface p-1 shadow-card" role="group" aria-label="Date range">
           {RANGE_KEYS.map((key) => (
             <button
               key={key}
@@ -48,8 +48,8 @@ export function DashboardControls({
               aria-pressed={key === range}
               onClick={() => apply({ range: key })}
               className={cn(
-                "rounded-[6px] px-3 py-1.5 text-sm font-medium transition-colors",
-                key === range ? "bg-brand-600 text-ink-inverse" : "text-ink-muted hover:bg-surface-muted hover:text-ink",
+                "rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+                key === range ? "bg-[linear-gradient(135deg,#df4934,#a92517)] text-ink-inverse shadow-sm" : "text-ink-muted hover:bg-surface-muted hover:text-ink",
               )}
             >
               {RANGE_LABEL[key]}
@@ -62,7 +62,7 @@ export function DashboardControls({
             aria-label="Agent"
             value={agentId ?? ""}
             onChange={(event) => apply({ agentId: event.target.value || null })}
-            className="h-9 rounded-control border border-line-strong bg-surface px-3 text-sm text-ink"
+            className="h-10 rounded-full border border-line-strong bg-surface px-4 text-sm text-ink"
           >
             <option value="">All agents</option>
             {agents.map((agent) => (

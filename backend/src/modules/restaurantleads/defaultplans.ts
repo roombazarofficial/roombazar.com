@@ -6,47 +6,86 @@ export type DefaultPlan = Omit<LeadPlan, "id" | "updatedById" | "createdAt" | "u
   What each plan starts with, before a lead admin edits it. Written for the
   owner across the table: concrete things they get, not adjectives.
 
-  Each plan stands on its own (no "everything in Silver"), so editing one
-  never leaves another pointing at something that has changed.
+  Who pays for what:
+  - RoomBazar builds the website and hosts it on its own VPS servers, with
+    free SSL. That hosting is the only running cost RoomBazar carries, so
+    from year 2 the plan charges a yearly hosting fee.
+  - Everything else is the restaurant's own account, in its own name, paid
+    by the restaurant: domain, payment gateway, business email, Meta and
+    Google ad accounts and ad budget, WhatsApp Business. RoomBazar connects
+    them to the website (the "integration" lines).
 
-  Every plan takes 50% up front. The agent's commission, paid when the lead
-  closes: Silver 10%, Gold 10% plus ₹5,000, Platinum 15%.
+  Two kinds of money:
+  - The price is one-time: building the website and integrating the
+    restaurant's accounts. 50% up front, the rest on handover. The agent's
+    commission is on this price.
+  - SEO and digital marketing are ongoing work, billed separately every
+    month (monthlyPrice). No advance and no commission on the monthly part.
+
+  The plans compare line by line: a line starting with ✗ is something a
+  higher plan has and this one does not.
+
+  The agent's commission, paid when the lead closes: Silver 10%, Gold 10%
+  plus ₹5,000, Platinum 15%.
 */
+const OWN_ACCOUNTS = "The restaurant buys its domain in its own name; we connect it to the website";
+const BILLING = "SEO and digital marketing are billed separately, every month from the month the website goes live";
+
+/** The monthly SEO and marketing work, the same on every plan. */
+const MONTHLY_SEO = [
+  "Local SEO for the restaurant's area and cuisines",
+  "A check of the site on Google every month, with fixes",
+  "4 Google Business Profile posts a month",
+  "Replies to Google reviews",
+  "Monthly report: visitors, calls and Google ranking",
+];
+const MONTHLY_MARKETING = [
+  "8 designed posts a month on Instagram and Facebook",
+  "1 offer message a month, sent from the restaurant's WhatsApp Business",
+  "Reels and running paid ads are quoted separately (the restaurant pays the ad budget)",
+];
+
 export const DEFAULT_PLANS: Record<LeadPlanTier, DefaultPlan> = {
   silver: {
     tier: "silver",
     name: "Silver",
     tagline: "A clean, fast website that gets the restaurant found on Google.",
     badge: null,
-    price: 30_000,
+    price: 5_000,
     advancePercent: 50,
     commissionPercent: 10,
     commissionBonus: 0,
+    monthlyPrice: 5_000,
     features: {
       website: [
         "Up to 5 pages: Home, Menu, About, Gallery, Contact",
         "Mobile-friendly design on a ready-made theme, in the restaurant's colours",
         "Menu page with up to 40 dishes and prices",
         "Call, WhatsApp and Google Maps buttons on every page",
-        "Photo gallery of up to 20 photos",
+        "Photo gallery of up to 20 photos, from the restaurant's own photos",
+        "Google Business Profile and Search Console set up",
+        "✗ Custom design",
+        "✗ Digital menu with dish photos and a QR code menu for the tables",
+        "✗ Table booking",
+        "✗ Online ordering, connected to the restaurant's own payment gateway",
+        "✗ Business email connected",
+        "✗ Meta Pixel and Google Analytics connected",
       ],
-      seo: [
-        "Page titles, descriptions and headings set up for Google",
-        "Google Business Profile set up or claimed, with photos and opening hours",
-        "Site submitted to Google Search Console with a sitemap",
-      ],
-      marketing: [
-        "Links to the restaurant's Instagram and Facebook pages",
-        "One launch post designed for social media",
-      ],
+      seo: MONTHLY_SEO,
+      marketing: MONTHLY_MARKETING,
       deployment: [
-        ".com or .in domain for 1 year",
-        "Hosting and SSL (https) for 1 year",
+        "Hosting on our VPS with SSL (https) for 1 year",
+        OWN_ACCOUNTS,
+        "Weekly backups",
         "Live within 7 working days of getting the menu and photos",
+        "From year 2: hosting ₹2,000 a year",
+        "✗ Daily backups and uptime monitoring",
       ],
       management: [
         "1 month of free changes after launch",
         "Support on WhatsApp, 10 am to 7 pm, Monday to Saturday",
+        BILLING,
+        "✗ Priority support",
       ],
     },
   },
@@ -54,12 +93,13 @@ export const DEFAULT_PLANS: Record<LeadPlanTier, DefaultPlan> = {
   gold: {
     tier: "gold",
     name: "Gold",
-    tagline: "A custom website with table booking, local SEO and three months of social media.",
+    tagline: "A custom website with a digital menu, table booking and business email.",
     badge: "Most popular",
-    price: 40_000,
+    price: 15_000,
     advancePercent: 50,
     commissionPercent: 10,
     commissionBonus: 5_000,
+    monthlyPrice: 5_000,
     features: {
       website: [
         "Up to 10 pages with a custom design",
@@ -67,31 +107,27 @@ export const DEFAULT_PLANS: Record<LeadPlanTier, DefaultPlan> = {
         "QR code menu for the tables",
         "Table booking form that sends each booking to WhatsApp and email",
         "Google reviews and Instagram feed on the home page",
+        "Google Business Profile, Search Console and schema markup set up",
+        "Business email connected (the restaurant's own Google Workspace or Zoho account)",
+        "Google Analytics connected",
+        "✗ Online ordering, connected to the restaurant's own payment gateway",
+        "✗ Website in English and Hindi",
+        "✗ Meta Pixel connected for ads",
       ],
-      seo: [
-        "On-page SEO for every page",
-        "Local SEO for the restaurant's area and cuisines",
-        "Restaurant and menu schema markup, for rich results on Google",
-        "Speed tuning: compressed images and caching",
-        "Listed on 10 local directories",
-      ],
-      marketing: [
-        "Instagram and Facebook business pages set up or cleaned up",
-        "8 designed posts a month for 3 months",
-        "WhatsApp Business set up with a menu catalogue and quick replies",
-      ],
+      seo: MONTHLY_SEO,
+      marketing: MONTHLY_MARKETING,
       deployment: [
-        ".com or .in domain for 1 year",
-        "Faster hosting and SSL (https) for 1 year",
-        "2 business email addresses",
+        "Hosting on our VPS with SSL (https) for 1 year",
+        OWN_ACCOUNTS,
         "Daily backups",
-        "Google Analytics set up",
         "Live within 10 working days of getting the menu and photos",
+        "From year 2: hosting ₹3,000 a year",
+        "✗ Uptime monitoring",
       ],
       management: [
-        "3 months of updates: menu, prices, offers and photos",
-        "Monthly report: visitors, calls and bookings",
+        "3 months of free changes after launch",
         "Priority support on WhatsApp",
+        BILLING,
       ],
     },
   },
@@ -99,47 +135,38 @@ export const DEFAULT_PLANS: Record<LeadPlanTier, DefaultPlan> = {
   platinum: {
     tier: "platinum",
     name: "Platinum",
-    tagline: "Online ordering, ads and six months of SEO and management: the complete package.",
+    tagline: "Online ordering with the restaurant's own payment gateway, in English and Hindi.",
     badge: "All-in-one",
-    price: 50_000,
+    price: 20_000,
     advancePercent: 50,
     commissionPercent: 15,
     commissionBonus: 0,
+    monthlyPrice: 5_000,
     features: {
       website: [
         "Up to 15 pages with a premium custom design",
-        "Online ordering with a cart and payment gateway (UPI and cards)",
+        "Online ordering with a cart, connected to the restaurant's own payment gateway (the gateway's fees are the restaurant's)",
         "Order alerts on WhatsApp and email",
         "Table booking and a QR code menu",
         "Website in English and Hindi",
         "Offers and events pages the restaurant can update itself",
+        "Google Business Profile, Search Console and schema markup set up",
+        "Business email connected (the restaurant's own Google Workspace or Zoho account)",
+        "Google Analytics and Meta Pixel connected, ready for the restaurant's own ads",
       ],
-      seo: [
-        "Keyword research for the restaurant's area and cuisines",
-        "On-page and local SEO with schema markup, kept up for 6 months",
-        "2 blog posts a month for 6 months",
-        "Weekly posts on the Google Business Profile",
-        "Listed on 25 local directories",
-      ],
-      marketing: [
-        "12 designed posts and 4 reels a month for 3 months",
-        "Meta and Google ads set up (the restaurant pays the ad spend)",
-        "One professional food photo shoot, up to 30 dishes",
-        "WhatsApp broadcast list set up for offers to regulars",
-      ],
+      seo: MONTHLY_SEO,
+      marketing: MONTHLY_MARKETING,
       deployment: [
-        ".com or .in domain for 1 year",
-        "Premium hosting with a CDN and SSL (https) for 1 year",
-        "5 business email addresses",
+        "Hosting on our VPS with SSL (https) for 1 year, with the ordering database",
+        OWN_ACCOUNTS,
         "Daily backups and uptime monitoring",
-        "Analytics that track calls, bookings and orders",
         "Live within 15 working days of getting the menu and photos",
+        "From year 2: hosting ₹5,000 a year",
       ],
       management: [
-        "6 months of updates: menu, prices, offers and photos",
-        "A dedicated account manager",
-        "Monthly report and review call",
+        "6 months of free changes after launch",
         "Priority support on WhatsApp and phone",
+        BILLING,
       ],
     },
   },

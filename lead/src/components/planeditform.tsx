@@ -14,15 +14,15 @@ const MAX_LINES = 25;
 const MAX_LINE = 160;
 
 const SECTION_HINT: Record<PlanSection, string> = {
-  website: "Pages, design, menu, booking or ordering.",
-  seo: "Google, local search, listings.",
-  marketing: "Social media, posts, ads, WhatsApp.",
+  website: "Pages, design, menu, booking or ordering, and one-time setup (Google, social pages).",
+  seo: "The SEO work done every month.",
+  marketing: "Posts, reels, ads and WhatsApp, every month.",
   deployment: "Domain, hosting, email, when it goes live.",
   management: "Updates and support after launch.",
 };
 
 type Fields = Record<
-  "name" | "badge" | "tagline" | "price" | "advancePercent" | "commissionPercent" | "commissionBonus",
+  "name" | "badge" | "tagline" | "price" | "advancePercent" | "commissionPercent" | "commissionBonus" | "monthlyPrice",
   string
 >;
 
@@ -66,6 +66,7 @@ export function PlanEditForm({ plan }: { plan: LeadPlan }) {
     advancePercent: String(plan.advancePercent),
     commissionPercent: String(plan.commissionPercent),
     commissionBonus: String(plan.commissionBonus),
+    monthlyPrice: String(plan.monthlyPrice),
   });
   const [features, setFeatures] = useState<Record<PlanSection, string>>(
     () =>
@@ -86,6 +87,7 @@ export function PlanEditForm({ plan }: { plan: LeadPlan }) {
     advancePercent: wholeNumber(fields.advancePercent),
     commissionPercent: wholeNumber(fields.commissionPercent),
     commissionBonus: wholeNumber(fields.commissionBonus),
+    monthlyPrice: wholeNumber(fields.monthlyPrice),
   };
   const preview =
     numbers.price !== null &&
@@ -110,6 +112,7 @@ export function PlanEditForm({ plan }: { plan: LeadPlan }) {
     if (numbers.advancePercent === null || numbers.advancePercent > 100) problems.advancePercent = "Use 0 to 100";
     if (numbers.commissionPercent === null || numbers.commissionPercent > 100) problems.commissionPercent = "Use 0 to 100";
     if (numbers.commissionBonus === null) problems.commissionBonus = "Enter whole rupees, or 0";
+    if (numbers.monthlyPrice === null) problems.monthlyPrice = "Enter whole rupees, or 0";
     if (preview && commissionAmount(preview) > preview.price) {
       problems.commissionBonus = "The commission cannot be more than the price";
     }
@@ -142,6 +145,7 @@ export function PlanEditForm({ plan }: { plan: LeadPlan }) {
         advancePercent: numbers.advancePercent,
         commissionPercent: numbers.commissionPercent,
         commissionBonus: numbers.commissionBonus,
+        monthlyPrice: numbers.monthlyPrice,
         features: Object.fromEntries(PLAN_SECTIONS.map((section) => [section, linesOf(features[section])])),
       });
       router.push(`/plans#${plan.tier}`);
@@ -187,12 +191,22 @@ export function PlanEditForm({ plan }: { plan: LeadPlan }) {
       <Section title="Price and commission">
         <div className="grid gap-4 sm:grid-cols-2">
           <Input
-            label="Price *"
+            label="One-time price *"
             prefix="₹"
             inputMode="numeric"
             value={fields.price}
             onChange={set("price")}
             error={errors.price}
+            hint="The website and setup. Advance and commission are on this."
+          />
+          <Input
+            label="Every month: SEO & digital marketing"
+            prefix="₹"
+            inputMode="numeric"
+            value={fields.monthlyPrice}
+            onChange={set("monthlyPrice")}
+            error={errors.monthlyPrice}
+            hint="Billed monthly on top of the price. 0 if the plan has no monthly part."
           />
           <Input
             label="Advance *"
@@ -230,6 +244,13 @@ export function PlanEditForm({ plan }: { plan: LeadPlan }) {
               <strong className="tabular-nums">{formatRupees(preview.price - advanceAmount(preview))}</strong> on handover.
               The agent earns <strong className="tabular-nums">{formatRupees(commissionAmount(preview))}</strong> (
               {commissionRule(preview)}).
+              {numbers.monthlyPrice !== null && numbers.monthlyPrice > 0 && (
+                <>
+                  {" "}
+                  Then <strong className="tabular-nums">{formatRupees(numbers.monthlyPrice)}</strong> every month for SEO
+                  and digital marketing.
+                </>
+              )}
             </>
           ) : (
             <span className="text-ink-muted">Fill in the price and percents to see what the owner pays and the agent earns.</span>
@@ -252,7 +273,7 @@ export function PlanEditForm({ plan }: { plan: LeadPlan }) {
               value={features[section]}
               onChange={(event) => setFeatures((current) => ({ ...current, [section]: event.target.value }))}
               error={sectionError(errors, section)}
-              hint={`${SECTION_HINT[section]} ${count === 0 ? "Empty shows as “Not included”." : `${count} of ${MAX_LINES} lines.`}`}
+              hint={`${SECTION_HINT[section]} Start a line with ✗ to show it as not included, so the plans compare. ${count === 0 ? "Empty shows as “Not included”." : `${count} of ${MAX_LINES} lines.`}`}
             />
           );
         })}

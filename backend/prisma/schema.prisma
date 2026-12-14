@@ -1626,6 +1626,9 @@ type LeadPlanTerms {
   commissionPercent Int          @map("commission_percent")
   /// Whole rupees, on top of the percent.
   commissionBonus   Int          @map("commission_bonus")
+  /// Whole rupees a month for SEO and digital marketing, billed on top of
+  /// the price. Missing on deals sold before plans had a monthly part.
+  monthlyPrice      Int?         @map("monthly_price")
   chosenAt          DateTime     @map("chosen_at")
 }
 
@@ -1750,6 +1753,10 @@ model LeadPlan {
   /// plus the bonus in whole rupees.
   commissionPercent Int              @map("commission_percent")
   commissionBonus   Int              @map("commission_bonus")
+  /// Whole rupees a month for SEO and digital marketing, on top of the
+  /// one-time price; 0 when the plan has no monthly part. Missing on plans
+  /// stored before it existed, which read as 0.
+  monthlyPrice      Int?             @map("monthly_price")
   features          LeadPlanFeatures
   updatedById       String?          @map("updated_by_id") @db.ObjectId
   createdAt         DateTime         @default(now()) @map("created_at")

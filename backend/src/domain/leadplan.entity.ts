@@ -30,6 +30,11 @@ export interface LeadPlanPricing {
   commissionPercent: number;
   /** …plus this many rupees. */
   commissionBonus: number;
+  /**
+   * SEO and digital marketing, billed every month on top of the one-time
+   * price; 0 when the plan has none. No advance and no commission on it.
+   */
+  monthlyPrice: number;
 }
 
 export interface LeadPlan extends LeadPlanPricing {
@@ -72,6 +77,7 @@ export function planTerms(plan: LeadPlan, chosenAt: string): LeadPlanTerms {
     advancePercent: plan.advancePercent,
     commissionPercent: plan.commissionPercent,
     commissionBonus: plan.commissionBonus,
+    monthlyPrice: plan.monthlyPrice,
     chosenAt,
   };
 }

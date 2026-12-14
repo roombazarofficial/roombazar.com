@@ -227,6 +227,11 @@ export const updatePlanSchema = z
       .int("Enter whole rupees")
       .min(0, "The bonus cannot be negative")
       .max(1_000_000, "That bonus looks wrong"),
+    monthlyPrice: z
+      .number({ invalid_type_error: "Enter the monthly price in rupees, or 0" })
+      .int("Enter whole rupees")
+      .min(0, "The monthly price cannot be negative")
+      .max(1_000_000, "That monthly price looks wrong"),
     features: z.object({
       website: featureLines,
       seo: featureLines,

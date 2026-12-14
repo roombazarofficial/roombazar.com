@@ -50,6 +50,8 @@ export interface PlanPricing {
   commissionPercent: number;
   /** …plus this many rupees. */
   commissionBonus: number;
+  /** SEO and digital marketing, billed every month on top of the price; 0 when none. */
+  monthlyPrice: number;
 }
 
 /** GET /lead-plans: one per tier, edited by lead admins. */

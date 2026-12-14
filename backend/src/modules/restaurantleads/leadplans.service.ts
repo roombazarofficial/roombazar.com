@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { NotFound } from "src/common/errors/domain.errors";
 import type { User } from "src/domain/user.entity";
-import { LEAD_PLAN_TIERS, type LeadPlan, type LeadPlanTier } from "src/domain/leadplan.entity";
+import { LEAD_PLAN_TIERS, PLAN_FEATURE_SECTIONS, type LeadPlan, type LeadPlanTier } from "src/domain/leadplan.entity";
 import {
   LEAD_PLANS_REPOSITORY,
   type LeadPlansRepository,
@@ -35,6 +35,18 @@ export class LeadPlansService {
     if (missing.length > 0) {
       for (const tier of missing) {
         await this.plans.createIfMissing({ ...DEFAULT_PLANS[tier], updatedById: null });
+      }
+      stored = await this.plans.list();
+    }
+
+    // A plan nobody has edited still shows the default content, so when the
+    // defaults improve, it follows them. Once a lead admin saves a plan it is
+    // theirs and is never touched again. Leads already sold keep their terms.
+    const stale = stored.filter((plan) => plan.updatedById === null && !matchesDefault(plan));
+    if (stale.length > 0) {
+      for (const plan of stale) {
+        const { tier: _tier, ...content } = DEFAULT_PLANS[plan.tier];
+        await this.plans.update(plan.id, { ...content, updatedById: null });
       }
       stored = await this.plans.list();
     }
@@ -81,12 +93,31 @@ export class LeadPlansService {
       advancePercent: dto.advancePercent,
       commissionPercent: dto.commissionPercent,
       commissionBonus: dto.commissionBonus,
+      monthlyPrice: dto.monthlyPrice,
       features: dto.features,
       updatedById: actor.id,
     });
 
     return { ...updated, updatedByName: actor.name };
   }
+}
+
+/** Whether a stored plan has exactly its tier's default content and terms. */
+function matchesDefault(plan: LeadPlan): boolean {
+  const fallback = DEFAULT_PLANS[plan.tier];
+  const content = (source: Omit<LeadPlan, "id" | "tier" | "updatedById" | "createdAt" | "updatedAt">) =>
+    JSON.stringify([
+      source.name,
+      source.tagline,
+      source.badge,
+      source.price,
+      source.advancePercent,
+      source.commissionPercent,
+      source.commissionBonus,
+      source.monthlyPrice,
+      PLAN_FEATURE_SECTIONS.map((section) => source.features[section]),
+    ]);
+  return content(plan) === content(fallback);
 }
 
 export function isPlanTier(value: unknown): value is LeadPlanTier {

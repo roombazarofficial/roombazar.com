@@ -66,6 +66,7 @@ export function PlanPicker({
               <span className="block font-medium">{tier ? (terms?.name ?? PLAN_TIER_LABEL[tier]) : "Not decided"}</span>
               <span className="block text-xs tabular-nums opacity-80">
                 {terms ? formatRupees(terms.price) : "No plan yet"}
+                {terms && terms.monthlyPrice > 0 && ` + ${formatRupees(terms.monthlyPrice)}/mo`}
               </span>
             </button>
           );
@@ -77,6 +78,9 @@ export function PlanPicker({
           {formatRupees(advanceAmount(selected))} advance ({selected.advancePercent}%) ·{" "}
           {formatRupees(selected.price - advanceAmount(selected))} on handover · agent earns{" "}
           {formatRupees(commissionAmount(selected))} when the lead closes
+          {selected.monthlyPrice > 0 && (
+            <> · then {formatRupees(selected.monthlyPrice)} a month for SEO & digital marketing</>
+          )}
         </p>
       )}
       {repriced && (

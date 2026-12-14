@@ -113,3 +113,20 @@ video {
     scroll-behavior: auto !important;
   }
 }
+
+/* Quotations print on A4 with their colours, and nothing else on the page. */
+@page {
+  size: A4;
+  margin: 10mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+  }
+  .quotation {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

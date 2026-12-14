@@ -168,6 +168,27 @@ export function TrendChart({
           </text>
         ))}
 
+        {/* A soft wash under each line, fading to the baseline. Overlapping
+            washes stay light enough that both lines read on top of them. */}
+        <defs>
+          {series.map((s) => (
+            <linearGradient key={s.key} id={`trend-fill-${s.key}`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor={s.color} stopOpacity={0.22} />
+              <stop offset="100%" stopColor={s.color} stopOpacity={0} />
+            </linearGradient>
+          ))}
+        </defs>
+        {n > 1 &&
+          series.map((s) => (
+            <path
+              key={`area-${s.key}`}
+              d={`M${x(0).toFixed(1)},${y(0).toFixed(1)}L${s.values
+                .map((value, index) => `${x(index).toFixed(1)},${y(value).toFixed(1)}`)
+                .join("L")}L${x(n - 1).toFixed(1)},${y(0).toFixed(1)}Z`}
+              fill={`url(#trend-fill-${s.key})`}
+            />
+          ))}
+
         {series.map((s) => {
           const points = s.values.map((value, index) => `${x(index).toFixed(1)},${y(value).toFixed(1)}`);
           const dashed = partialLast && points.length > 1;

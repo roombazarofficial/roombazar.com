@@ -334,7 +334,8 @@ function toPlanRow(plan: LeadPlanTerms): PlanRow {
 }
 
 function toPlanTerms(row: PlanRow): LeadPlanTerms {
-  return { ...row, chosenAt: row.chosenAt.toISOString() };
+  // Deals sold before plans had a monthly part have none.
+  return { ...row, monthlyPrice: row.monthlyPrice ?? 0, chosenAt: row.chosenAt.toISOString() };
 }
 
 function toLead(row: LeadRow): RestaurantLead {
