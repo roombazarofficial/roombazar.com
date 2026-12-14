@@ -15,6 +15,42 @@ export const SERIES = {
   commission: "#00b894",
 } as const;
 
+/**
+ * One color per lead status, for the status donut and the conversion rings
+ * (interested, open, closed use their status color there too). Reference
+ * palette slots 4 to 8, validated in donut order including the wrap-around
+ * pair: CVD worst 8.3 (closed / not interested), normal-vision worst 21.8.
+ * Yellow (2.05:1) and magenta (2.54:1) are under 3:1 on white, so every
+ * segment's count is printed beside the donut and there is a table view.
+ */
+export const STATUS_COLOR = {
+  pending: "#f2a600",
+  interested: "#6a4ce2",
+  open: "#ee7fac",
+  closed: "#008a17",
+  notinterested: "#ec4647",
+} as const;
+
+/**
+ * The same hue, light, as the unfilled track of a ring: the ring still reads
+ * as one meter, and the percent is printed in its middle.
+ */
+export const STATUS_TRACK = {
+  interested: "#e7e1fb",
+  open: "#fce3ed",
+  closed: "#d5eed9",
+} as const;
+
+/**
+ * Plan tiers in the plans-sold donut. Validated all-pairs (three slots):
+ * every check passes; gold (2.05:1) is printed beside the donut too.
+ */
+export const PLAN_COLOR = {
+  silver: "#257de0",
+  gold: "#f2a600",
+  platinum: "#ee7fac",
+} as const;
+
 /** Chart furniture: hairline grid, baseline, the surface a marker's ring cuts. */
 export const CHROME = {
   grid: "#e7e7e7",

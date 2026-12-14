@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
 import { formatDate, formatRupees } from "@/lib/format";
-import { PLAN_SECTIONS, PLAN_SECTION_LABEL, advanceAmount, commissionAmount, commissionRule } from "@/lib/plans";
+import { PLAN_SECTIONS, PLAN_SECTION_LABEL, planSectionLabel, advanceAmount, commissionAmount, commissionRule, featureLine } from "@/lib/plans";
 import { cn } from "@/lib/utils/classnames";
 import type { LeadPlan } from "@/types/lead";
 
@@ -40,7 +40,16 @@ export function PlanCard({
         </div>
         {plan.tagline && <p className="mt-1 text-sm text-ink-muted">{plan.tagline}</p>}
 
-        <p className="mt-4 text-3xl font-semibold tracking-tight tabular-nums text-ink">{formatRupees(plan.price)}</p>
+        <p className="mt-4 flex flex-wrap items-baseline gap-x-2">
+          <span className="text-3xl font-semibold tracking-tight tabular-nums text-ink">{formatRupees(plan.price)}</span>
+          {plan.monthlyPrice > 0 && <span className="text-sm text-ink-muted">one-time</span>}
+        </p>
+        {plan.monthlyPrice > 0 && (
+          <p className="mt-1 text-base font-semibold text-ink">
+            + <span className="tabular-nums">{formatRupees(plan.monthlyPrice)}</span>
+            <span className="font-normal text-ink-muted"> a month for SEO & digital marketing</span>
+          </p>
+        )}
         <p className="mt-1 text-sm text-ink-muted">
           {plan.advancePercent > 0 ? (
             <>
@@ -55,7 +64,10 @@ export function PlanCard({
         {showCommission && (
           <p className="mt-3 rounded-control bg-surface-sunken px-3 py-2 text-sm text-ink">
             Agent earns <span className="font-semibold tabular-nums">{formatRupees(commissionAmount(plan))}</span>
-            <span className="text-ink-muted"> · {commissionRule(plan)}, when the lead closes</span>
+            <span className="text-ink-muted">
+              {" "}
+              · {commissionRule(plan)} of the one-time price, when the lead closes
+            </span>
           </p>
         )}
       </header>
@@ -65,19 +77,33 @@ export function PlanCard({
           const lines = plan.features[section];
           return (
             <section key={section} aria-label={PLAN_SECTION_LABEL[section]}>
-              <h3 className="text-xs font-semibold tracking-wide text-ink-muted uppercase">{PLAN_SECTION_LABEL[section]}</h3>
+              <h3 className="text-xs font-semibold tracking-wide text-ink-muted uppercase">{planSectionLabel(section, plan)}</h3>
               {lines.length === 0 ? (
                 <p className="mt-1.5 text-sm text-ink-subtle">Not included</p>
               ) : (
                 <ul className="mt-1.5 space-y-1.5">
-                  {lines.map((line, index) => (
-                    <li key={`${index}-${line}`} className="flex gap-2 text-sm text-ink">
-                      <span aria-hidden className="mt-px shrink-0 font-semibold text-success">
-                        ✓
-                      </span>
-                      <span className="min-w-0 break-words">{line}</span>
-                    </li>
-                  ))}
+                  {lines.map((line, index) => {
+                    const { included, text } = featureLine(line);
+                    return (
+                      <li
+                        key={`${index}-${line}`}
+                        className={included ? "flex gap-2 text-sm text-ink" : "flex gap-2 text-sm text-ink-subtle"}
+                      >
+                        <span
+                          aria-hidden
+                          className={
+                            included ? "mt-px shrink-0 font-semibold text-success" : "mt-px shrink-0 font-semibold text-danger/70"
+                          }
+                        >
+                          {included ? "✓" : "✗"}
+                        </span>
+                        <span className="min-w-0 break-words">
+                          {!included && <span className="sr-only">Not included: </span>}
+                          {text}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </section>

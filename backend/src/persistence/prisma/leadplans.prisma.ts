@@ -48,6 +48,7 @@ function toPlan(row: LeadPlanRow): LeadPlan {
     advancePercent: row.advancePercent,
     commissionPercent: row.commissionPercent,
     commissionBonus: row.commissionBonus,
+    monthlyPrice: row.monthlyPrice ?? 0,
     // A section saved empty may be missing from the document altogether.
     features: {
       website: row.features.website ?? [],

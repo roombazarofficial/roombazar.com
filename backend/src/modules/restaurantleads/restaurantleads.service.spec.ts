@@ -31,6 +31,7 @@ import type { AuthRepository } from "src/persistence/ports/auth.repository";
 import type { ReportsRepository } from "src/persistence/ports/reports.repository";
 import { RestaurantLeadsService } from "./restaurantleads.service";
 import { LeadPlansService } from "./leadplans.service";
+import { DEFAULT_PLANS } from "./defaultplans";
 import { createLeadSchema, updateLeadSchema, updatePlanSchema } from "./dto/restaurantleads.dto";
 
 /*
@@ -612,6 +613,7 @@ describe("RestaurantLeadsService", () => {
         advancePercent: gold.advancePercent,
         commissionPercent: gold.commissionPercent,
         commissionBonus: gold.commissionBonus,
+        monthlyPrice: gold.monthlyPrice,
         features: gold.features,
         ...changes,
       });
@@ -624,13 +626,31 @@ describe("RestaurantLeadsService", () => {
       await plans.list();
 
       expect(first.map((plan) => [plan.name, plan.price])).toEqual([
-        ["Silver", 30_000],
-        ["Gold", 40_000],
-        ["Platinum", 50_000],
+        ["Silver", 5_000],
+        ["Gold", 15_000],
+        ["Platinum", 20_000],
       ]);
       expect(first.every((plan) => plan.advancePercent === 50)).toBe(true);
       expect(planStore.plans).toHaveLength(3);
       expect(planStore.creates).toBe(3);
+    });
+
+    it("follow new default content until a lead admin edits them", async () => {
+      const { plans, planStore, leadAdmin } = setup();
+      await plans.list();
+
+      // Stored before the defaults changed: one untouched, one edited by an admin.
+      const silver = planStore.plans.find((plan) => plan.tier === "silver")!;
+      silver.features.website = ["Old default line"];
+      const gold = planStore.plans.find((plan) => plan.tier === "gold")!;
+      gold.features.website = ["Written by the admin"];
+      gold.updatedById = leadAdmin.id;
+
+      const [freshSilver, keptGold] = (await plans.list()) as [LeadPlan, LeadPlan, LeadPlan];
+
+      expect(freshSilver.features.website).toEqual(DEFAULT_PLANS.silver.features.website);
+      expect(freshSilver.updatedById).toBeNull();
+      expect(keptGold.features.website).toEqual(["Written by the admin"]);
     });
 
     it("are edited by a lead admin, and say who edited them", async () => {
@@ -667,15 +687,15 @@ describe("RestaurantLeadsService", () => {
     it("keep a lead on the terms it was sold on when the plan is edited", async () => {
       const { service, plans, asha, leadAdmin } = setup();
       const sold = await service.create(asha, newLead({ restaurantName: "Early", planTier: "gold" }));
-      expect(sold.plan).toMatchObject({ tier: "gold", price: 40_000, commissionPercent: 10, commissionBonus: 5_000 });
+      expect(sold.plan).toMatchObject({ tier: "gold", price: 15_000, commissionPercent: 10, commissionBonus: 5_000, monthlyPrice: 5_000 });
 
-      await plans.update(leadAdmin, "gold", await goldWith(plans, { price: 45_000 }));
+      await plans.update(leadAdmin, "gold", await goldWith(plans, { price: 18_000 }));
 
       // Saving the edit form again sends the same plan: the old terms stay.
       const resaved = await service.update(asha, sold.id, updateLeadSchema.parse({ planTier: "gold", notes: "Menu received" }));
-      expect(resaved.plan?.price).toBe(40_000);
+      expect(resaved.plan?.price).toBe(15_000);
       const later = await service.create(asha, newLead({ restaurantName: "Later", planTier: "gold" }));
-      expect(later.plan?.price).toBe(45_000);
+      expect(later.plan?.price).toBe(18_000);
     });
 
     it("can be picked by the agent until the work starts, then only a lead admin changes it", async () => {
@@ -695,10 +715,10 @@ describe("RestaurantLeadsService", () => {
       const fixed = await service.update(leadAdmin, lead.id, updateLeadSchema.parse({ planTier: "platinum" }));
       expect(fixed.plan?.tier).toBe("platinum");
       expect(leads.activities.map((activity) => activity.note)).toEqual([
-        "Plan set to Silver, ₹30,000.",
+        "Plan set to Silver, ₹5,000.",
         "Status changed from Pending to Open.",
-        "Plan changed from Silver to Gold, ₹40,000.",
-        "Plan changed from Gold to Platinum, ₹50,000.",
+        "Plan changed from Silver to Gold, ₹15,000.",
+        "Plan changed from Gold to Platinum, ₹20,000.",
       ]);
     });
 
@@ -716,17 +736,17 @@ describe("RestaurantLeadsService", () => {
       const lead = await service.create(asha, newLead({ restaurantName: "Commission", status: "open", planTier: "gold" }));
 
       const before = await service.stats(leadAdmin, { range: "7" });
-      expect(before.totals).toMatchObject({ commission: 0, commissionPending: 9_000, plansSold: 1, salesValue: 40_000 });
-      expect(before.plans.gold).toEqual({ sold: 1, value: 40_000 });
+      expect(before.totals).toMatchObject({ commission: 0, commissionPending: 6_500, plansSold: 1, salesValue: 15_000 });
+      expect(before.plans.gold).toEqual({ sold: 1, value: 15_000 });
 
       await service.addProgress(asha, lead.id, { progress: 100, close: true });
 
       const after = await service.stats(leadAdmin, { range: "7" });
-      expect(after.totals).toMatchObject({ commission: 9_000, commissionPending: 0 });
-      expect(after.agents?.find((row) => row.id === asha.id)).toMatchObject({ commission: 9_000, commissionPending: 0 });
+      expect(after.totals).toMatchObject({ commission: 6_500, commissionPending: 0 });
+      expect(after.agents?.find((row) => row.id === asha.id)).toMatchObject({ commission: 6_500, commissionPending: 0 });
       // An agent sees their own.
       const own = await service.stats(asha, { range: "7" });
-      expect(own.totals.commission).toBe(9_000);
+      expect(own.totals.commission).toBe(6_500);
     });
   });
 

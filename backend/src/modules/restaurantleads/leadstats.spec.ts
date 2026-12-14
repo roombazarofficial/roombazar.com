@@ -207,9 +207,9 @@ describe("plans", () => {
       commission: commissionAmount(DEFAULT_PLANS[tier]),
     });
 
-    expect(pay("silver")).toEqual({ price: 30_000, advance: 15_000, commission: 3_000 }); // 10%
-    expect(pay("gold")).toEqual({ price: 40_000, advance: 20_000, commission: 9_000 }); // 10% + ₹5,000
-    expect(pay("platinum")).toEqual({ price: 50_000, advance: 25_000, commission: 7_500 }); // 15%
+    expect(pay("silver")).toEqual({ price: 5_000, advance: 2_500, commission: 500 }); // 10%
+    expect(pay("gold")).toEqual({ price: 15_000, advance: 7_500, commission: 6_500 }); // 10% + ₹5,000
+    expect(pay("platinum")).toEqual({ price: 20_000, advance: 10_000, commission: 3_000 }); // 15%
   });
 
   it("round half-rupees rather than show paise", () => {
@@ -272,22 +272,22 @@ describe("buildStats: plans sold and commission", () => {
   it("counts a plan as sold in the week its work started", () => {
     expect(stats.plans).toEqual({
       silver: { sold: 0, value: 0 },
-      gold: { sold: 1, value: 40_000 },
-      platinum: { sold: 1, value: 50_000 },
+      gold: { sold: 1, value: 15_000 },
+      platinum: { sold: 1, value: 20_000 },
     });
-    expect(stats.totals).toMatchObject({ plansSold: 2, salesValue: 90_000 });
+    expect(stats.totals).toMatchObject({ plansSold: 2, salesValue: 35_000 });
   });
 
   it("earns commission in the week the work finished, and shows open work as pending", () => {
-    expect(stats.totals).toMatchObject({ commission: 9_000 + 3_000, commissionPending: 7_500 + 3_000 });
-    expect(stats.previous).toMatchObject({ commission: 7_500 });
+    expect(stats.totals).toMatchObject({ commission: 6_500 + 500, commissionPending: 3_000 + 500 });
+    expect(stats.previous).toMatchObject({ commission: 3_000 });
   });
 
   it("credits the commission to the agent the lead is assigned to", () => {
     const byAgent = Object.fromEntries(stats.agents.map((row) => [row.agentId, row]));
 
-    expect(byAgent.a).toMatchObject({ commission: 12_000, commissionPending: 0 });
-    expect(byAgent.b).toMatchObject({ commission: 0, commissionPending: 10_500 });
+    expect(byAgent.a).toMatchObject({ commission: 7_000, commissionPending: 0 });
+    expect(byAgent.b).toMatchObject({ commission: 0, commissionPending: 3_500 });
     // Nothing of c's falls in this week.
     expect(byAgent.c).toBeUndefined();
   });

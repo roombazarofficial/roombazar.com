@@ -78,6 +78,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               Process
             </Link>
           )}
+          {lead.status !== "notinterested" && (
+            <Link href={`/leads/${lead.id}/quotation`} className={buttonStyles({ size: "sm", variant: "secondary" })}>
+              Quotation
+            </Link>
+          )}
           <Link href={editHref} className={buttonStyles({ size: "sm", variant: "secondary" })}>
             Edit
           </Link>
@@ -120,7 +125,21 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             <Card title={lead.plan ? `${lead.plan.name} plan` : "Plan"} plain>
               {lead.plan && money ? (
                 <dl className="mb-4 space-y-2">
-                  <Row label="Price" value={<span className="font-semibold tabular-nums">{formatRupees(lead.plan.price)}</span>} />
+                  <Row
+                    label={lead.plan.monthlyPrice > 0 ? "One-time price" : "Price"}
+                    value={<span className="font-semibold tabular-nums">{formatRupees(lead.plan.price)}</span>}
+                  />
+                  {lead.plan.monthlyPrice > 0 && (
+                    <Row
+                      label="Every month"
+                      value={
+                        <span>
+                          <span className="font-semibold tabular-nums">{formatRupees(lead.plan.monthlyPrice)}</span>
+                          <span className="text-ink-muted"> · SEO & digital marketing</span>
+                        </span>
+                      }
+                    />
+                  )}
                   <Row
                     label={`Advance (${lead.plan.advancePercent}%)`}
                     value={
@@ -266,16 +285,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             )}
           </Card>
 
-          <Card title={lead.documents.length > 0 ? `Documents (${lead.documents.length})` : "Documents"} plain>
-            {lead.documents.length === 0 ? (
-              <p className="text-sm text-ink-muted">
-                No documents yet.{" "}
-                <Link href={editHref} className="font-medium text-brand-700 underline">
-                  Add them
-                </Link>
-              </p>
-            ) : (
-              <>
+          {/* Leads no longer collect documents; ones saved earlier still show. */}
+          {lead.documents.length > 0 && (
+            <Card title={`Documents (${lead.documents.length})`} plain>
                 <ul className="-my-2 divide-y divide-line">
                   {lead.documents.map((document) => (
                     <li key={document.url} className="flex items-center gap-3 py-2">
@@ -296,12 +308,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                     </li>
                   ))}
                 </ul>
-                <Link href={editHref} className="mt-3 inline-block text-sm font-medium text-brand-700 underline">
-                  Add or remove documents
-                </Link>
-              </>
-            )}
-          </Card>
+            </Card>
+          )}
 
           <Card title="Pipeline">
             <Row label="Status" value={STATUS_LABEL[lead.status]} />

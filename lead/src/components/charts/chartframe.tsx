@@ -33,7 +33,7 @@ export function ChartFrame({
   const [showTable, setShowTable] = useState(false);
 
   return (
-    <figure className={cn("min-w-0 rounded-card border border-line bg-surface p-4 shadow-card", className)}>
+    <figure className={cn("min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-card", className)}>
       <div className="flex items-start justify-between gap-3">
         <figcaption className="min-w-0">
           <h3 className="text-sm font-semibold text-ink">{title}</h3>
@@ -51,7 +51,7 @@ export function ChartFrame({
 
       {legend && legend.length > 1 && !showTable && <Legend items={legend} />}
 
-      <div className="mt-3">{showTable ? table : chart}</div>
+      <div className="@container mt-3">{showTable ? table : chart}</div>
     </figure>
   );
 }
