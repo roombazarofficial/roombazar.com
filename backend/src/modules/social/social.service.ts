@@ -119,13 +119,19 @@ export class SocialService {
 
     try {
       const userToken = await graph.userTokenFromCode(query.code, redirectUri);
-      const page = pickPage(await graph.pages(userToken), pageId);
+      const pages = await graph.pages(userToken);
+      const page = pickPage(pages, pageId);
       if (!page) {
+        const login = await graph.describeLogin(userToken);
+        const who = login.name ? `Logged in as ${login.name}. ` : "";
+        const granted = login.granted.length ? login.granted.join(", ") : "none";
         return back({
           meta: "error",
-          reason: pageId
-            ? `This Facebook account does not manage the page ${pageId}.`
-            : "No Facebook Page was shared during login. Log in again and select the RoomBazar page.",
+          reason:
+            (pageId && pages.length
+              ? `This Facebook account does not manage the page ${pageId}. `
+              : "No Facebook Page came back from the login. ") +
+            `${who}Permissions granted: ${granted}. Log in with a profile that is an admin of the RoomBazar page (not the page itself), and tick the page when Facebook asks.`,
         });
       }
 

@@ -111,6 +111,27 @@ describe("MetaGraph.publishInstagramImage", () => {
     expect(calls.filter((c) => c.endsWith("/container"))).toHaveLength(2);
   });
 
+  it("falls back to business-owned pages when /me/accounts is empty", async () => {
+    const fake = jest.fn((input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("/me/accounts?")) return reply({ data: [] });
+      if (url.includes("/me/businesses?")) return reply({ data: [{ id: "biz" }] });
+      if (url.includes("/biz/owned_pages?"))
+        return reply({
+          data: [
+            { id: "p1", name: "Room Bazar", access_token: "pt", instagram_business_account: { id: "ig1", username: "roombazar_" } },
+            { id: "p2", name: "No token" },
+          ],
+        });
+      if (url.includes("/biz/client_pages?")) return reply({ data: [] });
+      return reply({ error: { message: "unexpected" } }, 400);
+    });
+    const graph = new MetaGraph({ appId: "app", appSecret: secret, version: "v23.0" }, fake as typeof fetch);
+    expect(await graph.pages("user-token")).toEqual([
+      { id: "p1", name: "Room Bazar", accessToken: "pt", instagram: { id: "ig1", username: "roombazar_" } },
+    ]);
+  });
+
   it("surfaces Meta's error message", async () => {
     const fake = jest.fn(() =>
       reply({ error: { message: "Invalid OAuth access token", code: 190 } }, 400),

@@ -79,30 +79,67 @@ export class MetaGraph {
    * do not expire, so the connection keeps working without logging in again.
    */
   async pages(userToken: string): Promise<MetaPage[]> {
+    const fields = "id,name,access_token,instagram_business_account{id,username}";
+    const direct = await this.pageList("/me/accounts", fields, userToken);
+    if (direct.length > 0) return direct;
+
+    // Pages owned by a business portfolio are not always listed under
+    // /me/accounts; look them up through the businesses the user belongs to.
+    const businesses = await this.call<{ data: { id: string }[] }>("GET", "/me/businesses", {
+      fields: "id",
+      limit: "50",
+      ...this.auth(userToken),
+    }).catch(() => ({ data: [] }));
+
+    const found = new Map<string, MetaPage>();
+    for (const business of businesses.data) {
+      for (const edge of ["owned_pages", "client_pages"]) {
+        const pages = await this.pageList(`/${business.id}/${edge}`, fields, userToken).catch(() => []);
+        for (const page of pages) found.set(page.id, page);
+      }
+    }
+    return [...found.values()];
+  }
+
+  /** Who logged in and which permissions they granted, to explain a failed connection. */
+  async describeLogin(userToken: string): Promise<{ name: string | null; granted: string[] }> {
+    const [me, permissions] = await Promise.all([
+      this.call<{ name?: string }>("GET", "/me", { fields: "name", ...this.auth(userToken) }).catch(
+        () => ({ name: undefined }),
+      ),
+      this.call<{ data: { permission: string; status: string }[] }>("GET", "/me/permissions", {
+        ...this.auth(userToken),
+      }).catch(() => ({ data: [] })),
+    ]);
+    return {
+      name: me.name ?? null,
+      granted: permissions.data.filter((p) => p.status === "granted").map((p) => p.permission),
+    };
+  }
+
+  private async pageList(path: string, fields: string, userToken: string): Promise<MetaPage[]> {
     const result = await this.call<{
       data: {
         id: string;
         name: string;
-        access_token: string;
+        access_token?: string;
         instagram_business_account?: { id: string; username?: string };
       }[];
-    }>("GET", "/me/accounts", {
-      fields: "id,name,access_token,instagram_business_account{id,username}",
-      limit: "100",
-      ...this.auth(userToken),
-    });
+    }>("GET", path, { fields, limit: "100", ...this.auth(userToken) });
 
-    return result.data.map((page) => ({
-      id: page.id,
-      name: page.name,
-      accessToken: page.access_token,
-      instagram: page.instagram_business_account
-        ? {
-            id: page.instagram_business_account.id,
-            username: page.instagram_business_account.username ?? null,
-          }
-        : null,
-    }));
+    return result.data
+      .filter((page) => page.access_token)
+      .map((page) => ({
+        id: page.id,
+        name: page.name,
+        accessToken: page.access_token!,
+        instagram: page.instagram_business_account
+          ? {
+              id: page.instagram_business_account.id,
+              username: page.instagram_business_account.username ?? null,
+            }
+          : null,
+      }));
   }
 
   /** Posts a link to the Page's feed; Facebook builds the preview from the article's Open Graph tags. */
