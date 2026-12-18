@@ -1532,6 +1532,43 @@ model BlogPost {
   @@map("blog_posts")
 }
 
+/// The RoomBazar Facebook Page (and the Instagram business account linked to
+/// it) that the admin console posts to. One row per provider: connecting again
+/// replaces it. The page token is stored encrypted (AES-256-GCM, key derived
+/// from META_APP_SECRET), so rotating the app secret means reconnecting.
+model SocialAccount {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  provider String @unique
+
+  pageId                  String  @map("page_id")
+  pageName                String  @map("page_name")
+  pageAccessTokenSealed   String  @map("page_access_token_sealed")
+  instagramUserId         String? @map("instagram_user_id")
+  instagramUsername       String? @map("instagram_username")
+
+  connectedById String   @map("connected_by_id") @db.ObjectId
+  connectedAt   DateTime @default(now()) @map("connected_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("social_accounts")
+}
+
+/// A blog post shared to a social platform from the admin console. Kept apart
+/// from BlogPost so sharing never bumps the article's updatedAt (which drives
+/// the sitemap lastmod and the "Updated" date on the page).
+model BlogSocialShare {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  postId     String   @map("post_id") @db.ObjectId
+  /// "facebook" or "instagram".
+  platform   String
+  externalId String   @map("external_id")
+  url        String?
+  sharedAt   DateTime @default(now()) @map("shared_at")
+
+  @@unique([postId, platform])
+  @@map("blog_social_shares")
+}
+
 // ─── Restaurant leads (field sales) ─────────────────────────────────────────
 //
 // Unrelated to `Lead` above, which is a pipeline view over a room

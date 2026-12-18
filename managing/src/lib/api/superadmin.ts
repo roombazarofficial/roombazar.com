@@ -695,6 +695,50 @@ export const updateBlogPost = (id: string, input: BlogPostInput) =>
 export const deleteBlogPost = (id: string) =>
   request<void>(`/blog/posts/${id}`, { method: "DELETE" });
 
+// ─── Facebook + Instagram sharing ───────────────────────────────────────────
+
+export type SocialPlatform = "facebook" | "instagram";
+
+export interface MetaStatus {
+  /** META_APP_ID and META_APP_SECRET are set on the API. */
+  configured: boolean;
+  connected: boolean;
+  pageName: string | null;
+  instagramUsername: string | null;
+  instagramLinked: boolean;
+  connectedAt: string | null;
+}
+
+export interface BlogSocialShare {
+  postId: string;
+  platform: SocialPlatform;
+  externalId: string;
+  url: string | null;
+  sharedAt: string;
+}
+
+export type ShareOutcome =
+  | { ok: true; url: string | null; alreadyShared: boolean }
+  | { ok: false; error: string };
+
+export const getMetaStatus = () => request<MetaStatus>("/social/meta");
+
+/** The Facebook login URL; send the browser there. */
+export const startMetaConnect = (returnTo: string) =>
+  request<{ url: string }>("/social/meta/connect", {
+    method: "POST",
+    body: JSON.stringify({ returnTo }),
+  });
+
+export const disconnectMeta = () => request<void>("/social/meta", { method: "DELETE" });
+
+export const listBlogShares = () => request<{ items: BlogSocialShare[] }>("/social/blog-shares");
+
+export const shareBlogPost = (postId: string) =>
+  request<Record<SocialPlatform, ShareOutcome>>(`/social/blog/${postId}/share`, {
+    method: "POST",
+  });
+
 /**
  * Uploads an image for an article straight to Cloudinary, using the same
  * signed-upload endpoint as listing photos. Returns the https URL.

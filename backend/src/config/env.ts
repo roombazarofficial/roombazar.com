@@ -80,6 +80,26 @@ const schema = z.object({
   FIREBASE_PROJECT_ID: z.preprocess(blankAsAbsent, z.string().optional()),
   FIREBASE_CLIENT_EMAIL: z.preprocess(blankAsAbsent, z.string().optional()),
   FIREBASE_PRIVATE_KEY: z.preprocess(blankAsAbsent, z.string().optional()),
+
+  /*
+    Meta (Facebook Page + Instagram) posting from the admin console. Optional:
+    without META_APP_ID and META_APP_SECRET the share button explains that it
+    is not set up. META_REDIRECT_URI must match a "Valid OAuth Redirect URI" in
+    the Meta app exactly; it defaults to the production API's callback.
+    META_PAGE_ID picks the page when the account manages several.
+    META_LOGIN_CONFIG_ID is for apps that use "Facebook Login for Business":
+    the login then asks for the permissions in that configuration instead of
+    a scope list.
+  */
+  META_LOGIN_CONFIG_ID: z.preprocess(blankAsAbsent, z.string().optional()),
+  META_APP_ID: z.preprocess(blankAsAbsent, z.string().optional()),
+  META_APP_SECRET: z.preprocess(blankAsAbsent, z.string().optional()),
+  META_REDIRECT_URI: z.preprocess(blankAsAbsent, z.string().url().optional()),
+  META_PAGE_ID: z.preprocess(blankAsAbsent, z.string().optional()),
+  META_GRAPH_VERSION: z.preprocess(
+    blankAsAbsent,
+    z.string().regex(/^v\d+\.\d+$/, 'must look like "v23.0"').default("v23.0"),
+  ),
 }).superRefine((env, context) => {
   if (env.NODE_ENV === "production" && !env.RESEND_API_KEY) {
     context.addIssue({

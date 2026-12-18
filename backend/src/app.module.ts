@@ -29,6 +29,7 @@ import { SupportModule } from "./modules/support/support.module";
 import { ReviewsModule } from "./modules/reviews/reviews.module";
 import { BlogModule } from "./modules/blog/blog.module";
 import { RestaurantLeadsModule } from "./modules/restaurantleads/restaurantleads.module";
+import { SocialModule } from "./modules/social/social.module";
 
 @Module({
   imports: [
@@ -59,6 +60,7 @@ import { RestaurantLeadsModule } from "./modules/restaurantleads/restaurantleads
     ReviewsModule,
     BlogModule,
     RestaurantLeadsModule,
+    SocialModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

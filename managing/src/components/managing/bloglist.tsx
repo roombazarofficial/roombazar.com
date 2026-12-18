@@ -1,10 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
-import { listBlogPosts, type AdminBlogPostSummary } from "@/lib/api/superadmin";
+import {
+  getMetaStatus,
+  listBlogPosts,
+  listBlogShares,
+  type AdminBlogPostSummary,
+  type BlogSocialShare,
+  type MetaStatus,
+} from "@/lib/api/superadmin";
+import { ShareToSocialButton, SocialConnectionBar } from "./socialshare";
 
 const publicSite = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -21,6 +29,19 @@ export function blogState(post: { status: string; live: boolean; publishedAt: st
 export function BlogList() {
   const [posts, setPosts] = useState<AdminBlogPostSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [meta, setMeta] = useState<MetaStatus | null>(null);
+  const [shares, setShares] = useState<BlogSocialShare[]>([]);
+  const [metaNotice, setMetaNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(
+    null,
+  );
+
+  const loadSocial = useCallback(() => {
+    // Sharing is optional: if it fails to load, the list still works.
+    getMetaStatus().then(setMeta).catch(() => setMeta(null));
+    listBlogShares()
+      .then((data) => setShares(data.items))
+      .catch(() => setShares([]));
+  }, []);
 
   useEffect(() => {
     listBlogPosts()
@@ -28,7 +49,20 @@ export function BlogList() {
       .catch((caught: unknown) =>
         setError(caught instanceof Error ? caught.message : "Could not load articles"),
       );
-  }, []);
+    loadSocial();
+
+    // Back from the Facebook login: show how it went, then tidy the URL.
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("meta");
+    if (result) {
+      setMetaNotice(
+        result === "connected"
+          ? { tone: "success", text: "Connected. Press a post button again to publish it." }
+          : { tone: "danger", text: params.get("reason") ?? "Facebook login did not finish." },
+      );
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [loadSocial]);
 
   const liveThisWeek =
     posts?.filter(
@@ -60,6 +94,8 @@ export function BlogList() {
         </p>
       )}
 
+      <SocialConnectionBar status={meta} notice={metaNotice} onChange={loadSocial} />
+
       {error && <p className="mt-4 text-sm text-danger">{error}</p>}
 
       {!posts ? (
@@ -82,6 +118,15 @@ export function BlogList() {
                     /blog/{post.slug} · {post.authorName} · {post.readingMinutes} min read · Edited{" "}
                     {new Date(post.updatedAt).toLocaleString("en-IN")}
                   </p>
+                  {post.live && (
+                    <ShareToSocialButton
+                      postId={post.id}
+                      postTitle={post.title}
+                      status={meta}
+                      shares={shares.filter((share) => share.postId === post.id)}
+                      onShared={loadSocial}
+                    />
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
                   {post.live && (
