@@ -13,6 +13,13 @@ import { getCities } from "@/lib/api/geography";
 import { getBlogPosts } from "@/lib/api/blog";
 import { BlogCard } from "@/components/blog/blogcard";
 import { routes } from "@/lib/constants/routes";
+import type { Metadata } from "next";
+
+// The canonical lives here, not in the root layout: set there, every page
+// without its own (404s, auth pages) claimed to be the homepage.
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export default async function Page() {
   const [cities, recent, blog] = await Promise.all([
@@ -42,7 +49,7 @@ export default async function Page() {
         <div className="absolute inset-0 -z-10">
           <Image
             src="/images/hero/rbbanner.webp"
-            alt=""
+            alt="Furnished apartment balcony overlooking a city skyline at sunset, with the RoomBazar logo"
             fill
             priority
             sizes="100vw"

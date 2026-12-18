@@ -9,7 +9,9 @@ import { siteUrl } from "@/lib/seo/site";
 
 type SearchParams = Promise<{ page?: string; tag?: string }>;
 
-const title = "RoomBazar Blog — Renting Guides, PG Tips & Room Hunting Advice";
+// Kept under ~60 characters so search results show it whole. Rendered as an
+// absolute title: it already names RoomBazar, so no "| RoomBazar" suffix.
+const title = "RoomBazar Blog: Renting Guides, PG Tips & Advice";
 const description =
   "Practical guides for renting a room, PG or flat in India without a broker: area guides, rent and deposit tips, safety checklists and advice for owners.";
 
@@ -23,7 +25,7 @@ export async function generateMetadata({
   const canonical = page > 1 ? `/blog?page=${page}` : "/blog";
 
   return {
-    title: page > 1 ? `${title} — Page ${page}` : title,
+    title: { absolute: page > 1 ? `${title} — Page ${page}` : title },
     description,
     alternates: {
       canonical,

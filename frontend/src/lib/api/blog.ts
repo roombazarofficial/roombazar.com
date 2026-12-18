@@ -1,4 +1,4 @@
-import { tryGet } from "./client";
+import { api, ApiRequestError, tryGet } from "./client";
 import type { Paginated } from "@/types/api";
 
 export interface BlogPostSummary {
@@ -50,10 +50,21 @@ export function getBlogPosts(
   return tryGet(`/blog/posts${qs ? `?${qs}` : ""}`, EMPTY, { revalidate: LIST_TTL });
 }
 
-export function getBlogPost(slug: string): Promise<BlogPost | null> {
-  return tryGet<BlogPost | null>(`/blog/posts/${encodeURIComponent(slug)}`, null, {
-    revalidate: BLOG_TTL,
-  });
+/**
+ * The article, or null only when the API says it does not exist (404). Any
+ * other failure (a timeout while the API wakes up, a 5xx) is thrown, so the
+ * page errors and is retried instead of rendering, and caching, a noindex
+ * 404 for a live article.
+ */
+export async function getBlogPost(slug: string): Promise<BlogPost | null> {
+  try {
+    return await api.get<BlogPost>(`/blog/posts/${encodeURIComponent(slug)}`, {
+      revalidate: BLOG_TTL,
+    });
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 /** Every live post, for the sitemap, RSS and llms.txt. Empty if the API is down. */

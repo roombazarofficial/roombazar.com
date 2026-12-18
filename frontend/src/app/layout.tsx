@@ -34,7 +34,6 @@ export const metadata: Metadata = {
   },
   description: siteDescription,
   applicationName: siteName,
-  alternates: { canonical: "/" },
   verification: {
     google: "qwx32CzQ4u3KYTJzWYCu6O_Zo7J5Z5s_3f8zNcblsbs",
   },
@@ -60,7 +59,6 @@ export const metadata: Metadata = {
     shortcut: "/favicon.png",
     apple: "/apple-icon.png",
   },
-  robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {
