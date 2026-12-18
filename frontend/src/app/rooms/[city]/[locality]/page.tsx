@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
+import { clampDescription, fitTitle, shortPlaceName } from "@/lib/seo/meta";
 import { SiteShell } from "@/components/layout/siteshell";
 import { ListingGrid } from "@/components/listing/listinggrid";
 import { FilterPanel } from "@/components/search/filterpanel";
@@ -41,8 +42,16 @@ export async function generateMetadata({
   const found = localities.find((item) => item.slug === locality);
   if (!foundCity || !found) return {};
 
-  const title = `Rooms for Rent in ${found.name}, ${foundCity.name} — Direct From Owners | RoomBazar`;
-  const description = `Find verified single rooms, shared rooms, 1 BHK, and flats for rent in ${found.name}, ${foundCity.name}. Direct from property owners with 0% brokerage.`;
+  // The layout's template adds " | RoomBazar".
+  const cityShort = shortPlaceName(foundCity.name);
+  const title = fitTitle([
+    `Rooms for Rent in ${found.name}, ${foundCity.name}`,
+    `Rooms for Rent in ${found.name}, ${cityShort}`,
+    `Rooms for Rent in ${found.name}`,
+  ]);
+  const description = clampDescription(
+    `Rooms, PGs, 1 BHK and flats for rent in ${found.name}, ${cityShort}, direct from owners with no brokerage. See photos and rent, then chat with the owner.`,
+  );
   const hasFilterParams = Object.keys(rawSearch).length > 0;
 
   return {

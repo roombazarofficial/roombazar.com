@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
+import { clampDescription, fitTitle } from "@/lib/seo/meta";
 import { SiteShell } from "@/components/layout/siteshell";
 import { ListingGallery } from "@/components/listing/listinggallery";
 import { ListingRent } from "@/components/listing/listingrent";
@@ -52,8 +53,16 @@ export async function generateMetadata({
   const isLive = listing.status === "active";
   const rentFormatted = formatRupees(listing.rentPaise);
   const typeLabel = roomTypeLabels[listing.roomType] ?? "Room";
-  const title = `${listing.title} — ${rentFormatted}/month in ${listing.locality.name}, ${listing.city.name}`;
-  const description = `Find this ${typeLabel.toLowerCase()} in ${listing.locality.name}, ${listing.city.name} on RoomBazar for ${rentFormatted}/month. Direct from owner with 0% brokerage fees. Verified listing with photos, amenities, and instant direct chat.`;
+  // The layout's template adds " | RoomBazar".
+  const title = fitTitle([
+    `${listing.title} — ${rentFormatted}/month in ${listing.locality.name}, ${listing.city.name}`,
+    `${listing.title} — ${rentFormatted}/month in ${listing.locality.name}`,
+    `${listing.title} in ${listing.locality.name}`,
+    listing.title,
+  ]);
+  const description = clampDescription(
+    `${typeLabel} for rent in ${listing.locality.name}, ${listing.city.name} at ${rentFormatted}/month, direct from the owner with no brokerage. See photos and amenities, then chat with the owner.`,
+  );
   const coverUrl = listing.photos?.[0]?.url;
 
   return {

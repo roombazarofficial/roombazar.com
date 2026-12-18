@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
+import { clampDescription, fitTitle, shortPlaceName } from "@/lib/seo/meta";
 import { SiteShell } from "@/components/layout/siteshell";
 import { ListingGrid } from "@/components/listing/listinggrid";
 import { FilterPanel } from "@/components/search/filterpanel";
@@ -35,8 +36,15 @@ export async function generateMetadata({
   const found = await getCityBySlug(city);
   if (!found) return {};
 
-  const title = `Rooms for Rent in ${found.name} — Direct From Owners | RoomBazar`;
-  const description = `Find verified single rooms, shared rooms, 1 BHK, 2 BHK, and flats for rent in ${found.name}, posted directly by owners with zero broker fees.`;
+  // The layout's template adds " | RoomBazar".
+  const title = fitTitle([
+    `Rooms for Rent in ${found.name}, Direct From Owners`,
+    `Rooms for Rent in ${found.name}`,
+    `Rooms for Rent in ${shortPlaceName(found.name)}`,
+  ]);
+  const description = clampDescription(
+    `Rooms, PGs, 1 BHK and flats for rent in ${found.name}, posted directly by owners. No broker, no commission: chat with the owner on RoomBazar.`,
+  );
   const hasFilterParams = Object.keys(rawSearch).length > 0;
 
   return {

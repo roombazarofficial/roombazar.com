@@ -9,12 +9,12 @@ import { routes } from "@/lib/constants/routes";
 import { founders, socialProfiles, siteUrl } from "@/lib/seo/site";
 
 export const metadata: Metadata = {
-  title: "About RoomBazar — Direct From Owner Room Rental Marketplace",
+  title: { absolute: "About RoomBazar: Rent Rooms Direct From Owners" },
   description:
     "Learn about RoomBazar, a platform that makes it easier for people to discover and list rooms, flats, and rental spaces — and meet the founders behind it.",
   alternates: { canonical: "/about" },
   openGraph: {
-    title: "About RoomBazar — Direct From Owner Room Rental Marketplace",
+    title: "About RoomBazar: Rent Rooms Direct From Owners",
     description:
       "Learn about RoomBazar, a platform that makes it easier for people to discover and list rooms, flats, and rental spaces — and meet the founders behind it.",
     url: `${siteUrl}/about`,
