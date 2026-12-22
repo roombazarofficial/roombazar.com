@@ -8,6 +8,8 @@ import {
   BlogPostingStructuredData,
   BreadcrumbStructuredData,
 } from "@/components/common/structureddata";
+import { AdSenseScript, AdSlot } from "@/components/ads/adsense";
+import { adsenseBlogSlot } from "@/lib/ads/adsense";
 import { getBlogPost, getBlogPosts } from "@/lib/api/blog";
 import { routes } from "@/lib/constants/routes";
 import { siteUrl } from "@/lib/seo/site";
@@ -70,6 +72,7 @@ export default async function BlogPostPage({ params }: { params: Params }) {
 
   return (
     <SiteShell>
+      <AdSenseScript />
       <BlogPostingStructuredData post={post} />
       <BreadcrumbStructuredData
         trail={[
@@ -132,6 +135,8 @@ export default async function BlogPostPage({ params }: { params: Params }) {
         <div className="blog-prose mt-8">
           <Markdown source={post.content} imageSrc={(src) => cloudinaryUrl(src, 1200)} />
         </div>
+
+        <AdSlot slot={adsenseBlogSlot} className="mt-10" />
 
         <aside className="mt-12 rounded-2xl border border-brand-100 bg-brand-50 p-6 sm:p-8">
           <h2 className="text-xl font-bold text-ink">Looking for a room?</h2>

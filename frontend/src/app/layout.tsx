@@ -6,6 +6,7 @@ import { SignInLauncher } from "@/components/auth/signinlauncher";
 import { WelcomeOfferPopup } from "@/components/common/welcomeofferpopup";
 import { NotificationCenter } from "@/components/notifications/notificationcenter";
 import { siteUrl, siteName, siteDescription } from "@/lib/seo/site";
+import { adsenseClient } from "@/lib/ads/adsense";
 import { AuthProvider } from "@/providers/authprovider";
 import { SmoothScrollProvider } from "@/providers/smoothscroll";
 import "./globals.css";
@@ -37,6 +38,9 @@ export const metadata: Metadata = {
   verification: {
     google: "qwx32CzQ4u3KYTJzWYCu6O_Zo7J5Z5s_3f8zNcblsbs",
   },
+  // Lets AdSense verify site ownership on every page, including the home page
+  // its reviewers open first, without loading the ad script outside the blog.
+  ...(adsenseClient ? { other: { "google-adsense-account": adsenseClient } } : {}),
 
   formatDetection: { telephone: false },
   openGraph: {
