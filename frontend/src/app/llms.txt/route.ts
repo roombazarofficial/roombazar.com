@@ -1,4 +1,4 @@
-import { siteUrl, siteEmail } from "@/lib/seo/site";
+import { siteUrl, siteEmail, founders, foundersSentence } from "@/lib/seo/site";
 import { getSitemapEntries, type SitemapEntry } from "@/lib/api/listings";
 import { getBlogFeed } from "@/lib/api/blog";
 
@@ -77,9 +77,17 @@ ${locations.length > 0 ? locations.join("\n") : `- [All rooms](${siteUrl}/rooms)
 - [RoomBazar blog](${siteUrl}/blog): renting guides, PG tips and advice for owners
 ${blogLines.join("\n")}
 
+## Founders
+
+${foundersSentence()}
+
+${founders
+  .map((f) => `- ${f.linkedin ? `[${f.name}](${f.linkedin})` : f.name}: ${f.role}, RoomBazar`)
+  .join("\n")}
+
 ## About and trust
 
-- [About RoomBazar](${siteUrl}/about): who runs RoomBazar and why
+- [About RoomBazar](${siteUrl}/about): who founded and runs RoomBazar, and why
 - [Trust & safety](${siteUrl}/safety): how to rent safely and avoid scams
 - [Help center](${siteUrl}/help): answers for seekers and owners
 - [Contact](${siteUrl}/contact): support channels; email ${siteEmail}

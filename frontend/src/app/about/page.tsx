@@ -6,7 +6,7 @@ import {
   AboutPageStructuredData,
 } from "@/components/common/structureddata";
 import { routes } from "@/lib/constants/routes";
-import { founders, socialProfiles, siteUrl } from "@/lib/seo/site";
+import { founders, foundersSentence, socialProfiles, siteUrl } from "@/lib/seo/site";
 import { SocialIcon } from "@/components/common/socialicon";
 
 export const metadata: Metadata = {
@@ -314,7 +314,7 @@ export default function AboutPage() {
               Meet the founders
             </h2>
             <p className="mt-3 text-sm text-ink-muted leading-relaxed">
-              RoomBazar was started by three people who wanted to make the room-finding process simpler and more transparent.
+              {foundersSentence()} They started it to make the room-finding process simpler and more transparent.
             </p>
             <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
               {founders.map((founder) => (
@@ -330,8 +330,20 @@ export default function AboutPage() {
                     {founder.name}
                   </h3>
                   <p className="mt-0.5 text-sm text-ink-muted">
-                    {founder.role}
+                    {founder.role}, RoomBazar
                   </p>
+                  {founder.linkedin && (
+                    <a
+                      href={founder.linkedin}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${founder.name} on LinkedIn`}
+                      className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-brand-600 hover:text-brand-700"
+                    >
+                      <SocialIcon platform="LinkedIn" className="size-3.5" />
+                      LinkedIn
+                    </a>
+                  )}
                 </div>
               ))}
             </div>

@@ -1,7 +1,14 @@
 import type { Listing } from "@/types/listing";
 import type { Locality } from "@/types/locality";
 import type { ReviewListResponse } from "@/types/review";
-import { siteUrl, socialProfiles, founders, siteEmail } from "@/lib/seo/site";
+import {
+  siteUrl,
+  socialProfiles,
+  founders,
+  siteEmail,
+  foundingCity,
+  foundingYear,
+} from "@/lib/seo/site";
 
 /**
  * JSON-LD for listing detail pages.
@@ -198,11 +205,25 @@ export function SiteStructuredData() {
           "RoomBazar is a peer-to-peer room rental marketplace in India connecting room seekers directly with property owners with 0% brokerage.",
         email: siteEmail,
         sameAs: socialProfiles.map((p) => p.url),
+        foundingDate: foundingYear,
+        foundingLocation: {
+          "@type": "Place",
+          name: `${foundingCity}, Uttar Pradesh, India`,
+        },
+        address: {
+          "@type": "PostalAddress",
+          addressLocality: foundingCity,
+          addressRegion: "Uttar Pradesh",
+          postalCode: "201309",
+          addressCountry: "IN",
+        },
         founder: founders.map((f) => ({
           "@type": "Person",
           "@id": `${siteUrl}/#founder-${f.name.toLowerCase().replace(/\s+/g, "-")}`,
           name: f.name,
-          jobTitle: f.role,
+          jobTitle: `${f.role}, RoomBazar`,
+          worksFor: { "@id": `${siteUrl}/#organization` },
+          ...(f.linkedin ? { sameAs: [f.linkedin] } : {}),
         })),
         contactPoint: {
           "@type": "ContactPoint",
