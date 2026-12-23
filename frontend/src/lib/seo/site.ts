@@ -26,7 +26,11 @@ export const socialProfiles = [
     platform: "Facebook",
     url: "https://www.facebook.com/profile.php?id=61593239100172",
   },
+  { platform: "LinkedIn", url: "https://www.linkedin.com/company/roombazar/" },
+  { platform: "Reddit", url: "https://www.reddit.com/r/RoomBazar/" },
 ] as const;
+
+export type SocialPlatform = (typeof socialProfiles)[number]["platform"];
 
 /**
  * Founders — rendered on the About page and emitted as Person entities in
